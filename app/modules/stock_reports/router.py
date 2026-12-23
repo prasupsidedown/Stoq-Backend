@@ -2,8 +2,10 @@ import uuid
 
 from fastapi import APIRouter
 
-from app.core.schemas import NOT_IMPLEMENTED, IdempotencyKey, not_implemented
+from app.core.db import Db
+from app.core.schemas import NOT_IMPLEMENTED, READ, WRITE, IdempotencyKey, not_implemented
 from app.core.security import CurrentUser, StoreOrSales, SupervisorUser
+from app.modules.stock_reports import service
 from app.modules.stock_reports.schemas import (
     ReportStatus,
     ReviewReportIn,
@@ -14,18 +16,33 @@ from app.modules.stock_reports.schemas import (
 router = APIRouter(prefix="/stock-reports", tags=["Laporan stok"])
 
 
-@router.get("", summary="Daftar laporan stok (S02, S07, S09)", **NOT_IMPLEMENTED)
+@router.get(
+    "",
+    summary="Daftar laporan stok, terbaru lebih dulu (S02, S07, S09)",
+    description="Toko melihat laporan tokonya, sales melihat laporan buatannya, "
+    "supervisor melihat semua.",
+    **READ,
+)
 def list_stock_reports(
-    user: CurrentUser, store_id: uuid.UUID | None = None, status: ReportStatus | None = None
+    user: CurrentUser,
+    db: Db,
+    store_id: uuid.UUID | None = None,
+    status: ReportStatus | None = None,
 ) -> list[StockReportOut]:
-    raise not_implemented()
+    return service.list_reports(db, user, store_id, status)
 
 
-@router.post("", summary="Kirim laporan stok (S02, S07)", status_code=201, **NOT_IMPLEMENTED)
+@router.post(
+    "",
+    summary="Kirim laporan stok (S02, S07)",
+    status_code=201,
+    description="Laporan masuk antrean validasi dan tidak langsung mengubah stok tercatat.",
+    **WRITE,
+)
 def create_stock_report(
-    body: StockReportIn, user: StoreOrSales, idempotency_key: IdempotencyKey
+    body: StockReportIn, user: StoreOrSales, db: Db, idempotency_key: IdempotencyKey
 ) -> StockReportOut:
-    raise not_implemented()
+    return service.create_report(db, user, body, idempotency_key)
 
 
 @router.post(

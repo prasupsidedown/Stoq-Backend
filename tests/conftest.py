@@ -51,6 +51,8 @@ def engine():
     with admin.connect() as db:
         db.execute(text("drop database if exists stoq_test with (force)"))
         db.execute(text("create database stoq_test"))
+        # Data test boleh hilang saat server mati; tidak perlu menunggu disk.
+        db.execute(text("alter database stoq_test set synchronous_commit = off"))
     admin.dispose()
 
     engine = create_engine(test_url)
@@ -124,3 +126,78 @@ def fake_gotrue(monkeypatch, user_ids, make_token):
         }
 
     monkeypatch.setattr(auth_client, "password_grant", grant)
+
+
+# Setara seed --reset, tetapi satu perintah tanpa TRUNCATE supaya cepat dijalankan tiap test.
+RESTORE = """
+delete from request_allocations; delete from assignment_items;
+delete from stock_movements where event_type <> 'initial';
+delete from assignments; delete from proposals; delete from agent_runs;
+delete from stock_reports; delete from requests; delete from audit_logs;
+update store_inventory i set recorded_qty = m.on_hand_delta, version = 1
+  from stock_movements m where m.store_id = i.store_id and m.product_id = i.product_id;
+update warehouse_inventory w set on_hand = m.on_hand_delta, reserved = 0, version = 1
+  from stock_movements m where m.location = 'warehouse' and m.product_id = w.product_id;
+"""
+
+
+@pytest.fixture
+def fresh(engine, user_ids):
+    """Kembalikan stok awal dan hapus transaksi sebelum test yang menulis data."""
+    with engine.begin() as db:
+        db.exec_driver_sql(RESTORE)
+
+
+@pytest.fixture
+def execute(engine):
+    """Jalankan SQL langsung untuk menyiapkan kejadian dari tahap yang belum dibuat."""
+
+    def run(sql, **params):
+        with engine.begin() as db:
+            result = db.execute(text(sql), params)
+            return result.scalar() if result.returns_rows else None
+
+    return run
+
+
+@pytest.fixture
+def make_assignment(execute, user_ids):
+    """Penugasan KRP-01 untuk Toko Melati, seolah hasil approval dari tahap berikutnya."""
+    store = seed.stable_id("store", "Toko Melati")
+
+    def make(status, qty=1, sales="sales@stoq.example", request_id=None, allocated=None):
+        proposal = execute(
+            """insert into proposals (store_id, status) values (:store, 'blocked') returning id""",
+            store=store,
+        )
+        execute(
+            """insert into proposal_revisions (proposal_id, revision, created_by_type)
+               values (:id, 1, 'agent')""",
+            id=proposal,
+        )
+        assignment = execute(
+            """insert into assignments (proposal_id, proposal_revision, store_id, sales_id, status)
+               values (:id, 1, :store, :sales, :status) returning id""",
+            id=proposal,
+            store=store,
+            sales=user_ids[sales],
+            status=status,
+        )
+        item = execute(
+            """insert into assignment_items (assignment_id, product_id, planned_qty)
+               values (:id, :product, :qty) returning id""",
+            id=assignment,
+            product=seed.stable_id("product", "KRP-01"),
+            qty=qty,
+        )
+        if request_id:
+            execute(
+                """insert into request_allocations
+                   select id, :item, :qty from request_items where request_id = :request""",
+                item=item,
+                qty=allocated or qty,
+                request=request_id,
+            )
+        return assignment
+
+    return make

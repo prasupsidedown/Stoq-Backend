@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import Header
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.errors import AppError, ErrorResponse
 
@@ -20,7 +20,20 @@ class Output(BaseModel):
 # strict: "5", 5.0, dan true bukan jumlah yang sah.
 PositiveQty = Annotated[int, Field(strict=True, gt=0, le=1_000_000)]
 NonNegativeQty = Annotated[int, Field(strict=True, ge=0, le=1_000_000)]
-Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+def _no_nul(value: str) -> str:
+    # PostgreSQL tidak bisa menyimpan karakter NUL; tanpa ini hasilnya error 500.
+    if "\x00" in value:
+        raise ValueError("Teks mengandung karakter yang tidak didukung.")
+    return value
+
+
+Note = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(_no_nul),
+]
 
 IdempotencyKey = Annotated[
     uuid.UUID,
@@ -35,6 +48,8 @@ def errors(*statuses: int) -> dict:
     return {status: {"model": ErrorResponse} for status in statuses}
 
 
+READ = {"responses": errors(401, 403, 404, 422)}
+WRITE = {"responses": errors(401, 403, 404, 409, 422)}
 NOT_IMPLEMENTED = {"responses": errors(401, 403, 404, 409, 422, 501)}
 
 

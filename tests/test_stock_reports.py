@@ -1,0 +1,115 @@
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from scripts import seed
+
+MELATI = str(seed.stable_id("store", "Toko Melati"))
+KENANGA = str(seed.stable_id("store", "Toko Kenanga"))
+KRP1 = str(seed.stable_id("product", "KRP-01"))
+TOKO, SALES, SPV = "toko@stoq.example", "sales@stoq.example", "spv@stoq.example"
+
+pytestmark = pytest.mark.usefixtures("fresh")
+
+
+@pytest.fixture
+def send(client, auth):
+    def post(qty=2, email=TOKO, store=MELATI, key=None, product=KRP1, **extra):
+        body = {"store_id": store, "items": [{"product_id": product, "actual_qty": qty}]} | extra
+        headers = auth(email) | {"Idempotency-Key": str(key or uuid.uuid4())}
+        return client.post("/stock-reports", json=body, headers=headers)
+
+    return post
+
+
+def fetch(client, auth, email, **params):
+    return client.get("/stock-reports", headers=auth(email), params=params).json()
+
+
+@pytest.fixture
+def stock(client, auth):
+    def get():
+        body = client.get(f"/stores/{MELATI}/inventory", headers=auth(TOKO)).json()
+        return next(item for item in body["items"] if item["product"]["id"] == KRP1)
+
+    return get
+
+
+@pytest.mark.parametrize(("email", "source"), [(TOKO, "store"), (SALES, "sales")])
+def test_laporan_tersimpan_tanpa_mengubah_stok(client, auth, send, stock, user_ids, email, source):
+    response = send(2, email=email, note="Dihitung ulang")
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["source"], body["status"]) == (source, "pending")
+    assert body["reporter"]["id"] == str(user_ids[email])
+    assert body["observed_at"]
+    item = body["items"][0]
+    assert (item["actual_qty"], item["recorded_qty"], item["difference"]) == (2, 4, -2)
+
+    after = stock()
+    assert after["recorded_qty"] == 4
+    assert after["latest_observation"] | {"observed_at": None} == {
+        "report_id": body["id"],
+        "actual_qty": 2,
+        "source": source,
+        "observed_at": None,
+        "is_stale": False,
+    }
+    assert fetch(client, auth, SPV, status="pending") == [body]
+
+
+def test_stok_nol_boleh_negatif_ditolak(send):
+    assert send(0).status_code == 201
+    for qty in (-1, 1.5, "3", None):
+        assert send(qty).status_code == 422
+
+
+def test_observasi_terbaru_yang_ditampilkan(send, stock):
+    send(3)
+    send(1, email=SALES)
+    assert stock()["latest_observation"]["actual_qty"] == 1
+
+
+def test_observasi_usang_setelah_stok_berubah(send, stock, execute):
+    send(3)
+    execute("update store_inventory set version = version + 1 where store_id = :id", id=MELATI)
+    assert stock()["latest_observation"]["is_stale"] is True
+
+
+def test_laporan_yang_sudah_direview_bukan_observasi_pending(send, stock, execute):
+    send(3)
+    execute("update stock_reports set status = 'rejected'")
+    assert stock()["latest_observation"] is None
+
+
+def test_laporan_toko_lain_ditolak(client, auth, send):
+    for email in (TOKO, SALES):
+        assert send(email=email, store=KENANGA).status_code == 404
+    assert fetch(client, auth, SPV) == []
+
+
+def test_produk_tidak_dikenal_ditolak(send):
+    response = send(product=str(uuid.uuid4()))
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_PRODUCT"
+
+
+def test_kirim_paralel_tidak_menggandakan(client, auth, send):
+    key = uuid.uuid4()
+    with ThreadPoolExecutor(8) as pool:
+        responses = list(pool.map(lambda _: send(key=key), range(8)))
+    assert {r.status_code for r in responses} == {201}
+    assert len(fetch(client, auth, SPV)) == 1
+    assert send(9, key=key).status_code == 409
+
+
+def test_visibilitas_laporan_per_role(client, auth, send):
+    from_store, from_sales = send().json()["id"], send(email=SALES).json()["id"]
+
+    def visible(email):
+        return {report["id"] for report in fetch(client, auth, email)}
+
+    assert visible(SPV) == visible(TOKO) == {from_store, from_sales}
+    assert visible(SALES) == {from_sales}
+    assert visible("sales2@stoq.example") == visible("toko2@stoq.example") == set()

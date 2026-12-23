@@ -35,6 +35,11 @@ def forbidden(message: str = "Anda tidak punya akses untuk tindakan ini.") -> Ap
     return AppError(403, "FORBIDDEN", message)
 
 
+def not_found(message: str = "Data tidak ditemukan.") -> AppError:
+    # Dipakai juga untuk data milik pihak lain, supaya keberadaannya tidak bocor.
+    return AppError(404, "NOT_FOUND", message)
+
+
 def _response(status: int, code: str, message: str, details: Any = None) -> JSONResponse:
     body = {"error": {"code": code, "message": message, "details": details}}
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None

@@ -2,25 +2,30 @@ import uuid
 
 from fastapi import APIRouter
 
-from app.core.schemas import NOT_IMPLEMENTED, not_implemented
+from app.core.db import Db
+from app.core.schemas import READ
 from app.core.security import CurrentUser, SupervisorUser
+from app.models import Store
+from app.modules.stores import service
 from app.modules.stores.schemas import EligibleSalesOut, StoreInventoryOut, StoreOut
 
 router = APIRouter(prefix="/stores", tags=["Toko & stok"])
 
 
-@router.get("", summary="Daftar toko yang boleh diakses (S07, S08)", **NOT_IMPLEMENTED)
-def list_stores(user: CurrentUser) -> list[StoreOut]:
-    raise not_implemented()
+@router.get("", summary="Daftar toko yang boleh diakses (S07, S08)", **READ)
+def list_stores(user: CurrentUser, db: Db) -> list[StoreOut]:
+    stores = db.scalars(service.accessible_stores(user).order_by(Store.name))
+    return [StoreOut.model_validate(store) for store in stores]
 
 
-@router.get("/{store_id}/inventory", summary="Stok satu toko (S02, S07, S08)", **NOT_IMPLEMENTED)
-def get_store_inventory(store_id: uuid.UUID, user: CurrentUser) -> StoreInventoryOut:
-    raise not_implemented()
+@router.get("/{store_id}/inventory", summary="Stok satu toko (S02, S07, S08)", **READ)
+def get_store_inventory(store_id: uuid.UUID, user: CurrentUser, db: Db) -> StoreInventoryOut:
+    store = service.get_store(db, user, store_id)
+    return service.build_inventories(db, [store])[0]
 
 
-@router.get(
-    "/{store_id}/sales", summary="Pilihan sales saat mengedit usulan (S10)", **NOT_IMPLEMENTED
-)
-def list_eligible_sales(store_id: uuid.UUID, user: SupervisorUser) -> list[EligibleSalesOut]:
-    raise not_implemented()
+@router.get("/{store_id}/sales", summary="Pilihan sales saat mengedit usulan (S10)", **READ)
+def list_eligible_sales(
+    store_id: uuid.UUID, user: SupervisorUser, db: Db
+) -> list[EligibleSalesOut]:
+    return service.list_eligible_sales(db, service.get_store(db, user, store_id))

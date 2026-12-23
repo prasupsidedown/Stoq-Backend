@@ -43,13 +43,14 @@ Password semua akun adalah nilai `SEED_PASSWORD` di `.env`. Data seluruhnya sint
 | Endpoint | Status |
 |---|---|
 | `/auth/*`, `/me`, `/health` | Berfungsi |
-| Toko, request, laporan stok, penugasan, dashboard, agent, usulan | Kontrak saja, menjawab `501` |
+| `/stores/*`, `/requests/*`, `GET` dan `POST /stock-reports` | Berfungsi |
+| Review laporan stok, penugasan, dashboard, agent, usulan | Kontrak saja, menjawab `501` |
 
 ## Struktur
 
 ```
 app/core/       konfigurasi, database, error, keamanan
-app/modules/    satu folder per modul: router dan schemas
+app/modules/    satu folder per modul: router, schemas, dan service
 migrations/     sumber kebenaran skema database
 scripts/        init_env, seed, export_openapi
 tests/          test dengan PostgreSQL sungguhan
@@ -64,6 +65,15 @@ Model stok mengikuti PRD: gudang ke toko. Sales mengantar barang dan tidak punya
 3. Diterima: stok toko bertambah sebesar jumlah aktual.
 
 Setiap mutasi punya satu baris di `stock_movements` dengan `idempotency_key` unik.
+
+Status request dihitung dari usulan aktif dan penugasan, tidak disimpan. Laporan stok hanya menjadi
+observasi sampai supervisor memvalidasinya.
+
+## Kirim ulang yang aman
+
+`POST /requests` dan `POST /stock-reports` wajib memakai header `Idempotency-Key` berisi UUID.
+Buat satu UUID saat form dibuka dan pakai lagi bila pengiriman diulang karena koneksi putus.
+Key yang sama dengan isi berbeda dijawab `409 IDEMPOTENCY_KEY_REUSED`.
 
 ## Keamanan
 

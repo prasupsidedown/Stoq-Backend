@@ -54,9 +54,11 @@ def test_rbac_setiap_endpoint(client, auth, method, path, body, allowed):
     key = {"Idempotency-Key": str(uuid.uuid4())}
     assert client.request(method, path, json=body, headers=key).status_code == 401
     for role, email in EMAIL.items():
-        status = client.request(method, path, json=body, headers=key | auth(email)).status_code
+        response = client.request(method, path, json=body, headers=key | auth(email))
+        status = response.status_code
         assert (status != 403) == (role in allowed), f"{role}: {status}"
-        assert status not in {401, 422, 500}
+        assert status not in {401, 500}
+        assert "VALIDATION_ERROR" not in response.text
 
 
 def test_semua_endpoint_tercakup_uji_rbac():
