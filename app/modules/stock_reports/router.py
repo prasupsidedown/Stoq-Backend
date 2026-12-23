@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Response
+from fastapi import APIRouter, BackgroundTasks, Path, Response
 
 from app.core.db import Db
 from app.core.schemas import (
@@ -13,6 +13,7 @@ from app.core.schemas import (
     not_implemented,
 )
 from app.core.security import CurrentUser, StoreOrSales, SupervisorUser
+from app.modules.agent import service as agent
 from app.modules.stock_reports import service
 from app.modules.stock_reports.photos import MAX_BYTES, MEDIA_TYPES, UploadedPhoto
 from app.modules.stock_reports.schemas import (
@@ -54,9 +55,16 @@ def list_stock_reports(
     **WRITE,
 )
 def create_stock_report(
-    body: StockReportIn, user: StoreOrSales, db: Db, idempotency_key: IdempotencyKey
+    body: StockReportIn,
+    user: StoreOrSales,
+    db: Db,
+    idempotency_key: IdempotencyKey,
+    background: BackgroundTasks,
 ) -> StockReportOut:
-    return service.create_report(db, user, body, idempotency_key)
+    report = service.create_report(db, user, body, idempotency_key)
+    store_id = report.store.id if report.store else None
+    agent.auto_run(db, background, user, store_id, "stock_report")
+    return report
 
 
 @router.put(

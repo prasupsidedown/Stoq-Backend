@@ -1,7 +1,7 @@
 """Model ORM. Sumber kebenaran skema adalah folder migrations/, bukan file ini."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import DateTime, FetchedValue, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
@@ -248,3 +248,129 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
 
     actor: Mapped[User | None] = relationship(foreign_keys=actor_id)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    route_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("routes.id"))
+    trigger: Mapped[str]
+    triggered_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str]
+    attempts: Mapped[int] = mapped_column(server_default=FetchedValue())
+    summary: Mapped[str | None]
+    findings: Mapped[list] = mapped_column(JSONB, server_default=FetchedValue())
+    error_code: Mapped[str | None]
+    error_message: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+    route: Mapped[Route | None] = relationship()
+    tools: Mapped[list["ToolLog"]] = relationship(order_by="ToolLog.id")
+
+
+class ToolLog(Base):
+    __tablename__ = "tool_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id"))
+    tool_name: Mapped[str]
+    status: Mapped[str]
+    result_summary: Mapped[dict] = mapped_column(JSONB)
+    error_code: Mapped[str | None]
+    started_at: Mapped[datetime]
+    finished_at: Mapped[datetime | None]
+
+
+class Proposal(Base):
+    __tablename__ = "proposals"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    route_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("routes.id"))
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.id"))
+    plan_date: Mapped[date]
+    revision: Mapped[int] = mapped_column(server_default=FetchedValue())
+    status: Mapped[str] = mapped_column(server_default=FetchedValue())
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None]
+    approved_revision: Mapped[int | None]
+    rejected_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    rejected_at: Mapped[datetime | None]
+    decision_note: Mapped[str | None]
+    failure_code: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+    updated_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+    route: Mapped[Route] = relationship()
+
+    @property
+    def code(self) -> str:
+        return f"AI-{self.number:03d}"
+
+
+class ProposalRevision(Base):
+    __tablename__ = "proposal_revisions"
+
+    proposal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proposals.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(primary_key=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_by_type: Mapped[str]
+    reason: Mapped[str | None]
+
+
+class ProposalTask(Base):
+    __tablename__ = "proposal_tasks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    proposal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proposals.id"))
+    revision: Mapped[int]
+    position: Mapped[int]
+    type: Mapped[str]
+    sales_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    source_store_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stores.id"))
+    destination_store_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stores.id"))
+    return_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("returns.id"))
+    scheduled_start: Mapped[datetime]
+    scheduled_end: Mapped[datetime]
+    reason: Mapped[str | None]
+
+    sales: Mapped[User] = relationship()
+    source_store: Mapped[Store | None] = relationship(foreign_keys=source_store_id)
+    destination_store: Mapped[Store | None] = relationship(foreign_keys=destination_store_id)
+    items: Mapped[list["ProposalTaskItem"]] = relationship()
+
+
+class ProposalTaskItem(Base):
+    __tablename__ = "proposal_task_items"
+
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proposal_tasks.id"), primary_key=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    desired_qty: Mapped[int]
+    qty: Mapped[int]
+    evidence: Mapped[dict] = mapped_column(JSONB)
+
+    product: Mapped[Product] = relationship()
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    proposal_task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("proposal_tasks.id"))
+    type: Mapped[str]
+    sales_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    source_store_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stores.id"))
+    destination_store_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stores.id"))
+    return_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("returns.id"))
+    scheduled_start: Mapped[datetime]
+    scheduled_end: Mapped[datetime]
+    status: Mapped[str]
+
+    @property
+    def code(self) -> str:
+        return f"{'RTR' if self.type == 'return_pickup' else 'KIR'}-{self.number:03d}"

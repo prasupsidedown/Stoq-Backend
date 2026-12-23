@@ -45,7 +45,8 @@ Perintah itu ditolak kecuali `ALLOW_DEMO_RESET=true`, dan berdampak ke seluruh t
 | `/auth/*`, `/me`, `/health` | Berfungsi |
 | `/stores/*`, `/requests/*`, `/returns`, `/visits`, `/activities` | Berfungsi |
 | `/stock-reports` termasuk foto, `/sales/me/inventory` | Berfungsi |
-| Review laporan stok, penugasan, dashboard sales dan supervisor, agent, rencana AI | Kontrak saja, menjawab `501` |
+| `/agent/runs`, `/proposals/*` | Berfungsi; butuh API key LLM |
+| Review laporan stok, penugasan, dashboard sales dan supervisor | Kontrak saja, menjawab `501` |
 
 ## Layar dan endpoint
 
@@ -100,6 +101,27 @@ Setiap mutasi punya satu baris di `stock_movements` dengan `idempotency_key` uni
 
 Status request dan retur dihitung dari rencana aktif dan penugasan, tidak disimpan. Laporan stok hanya menjadi
 observasi sampai supervisor memvalidasinya.
+
+## AI agent
+
+Agent (LangGraph, `app/modules/agent/`) menyusun satu rencana per rute. LLM memilih tool, menulis
+alasan, dan menerjemahkan catatan revisi supervisor. Jumlah barang selalu dihitung kode
+(`rules.py`, `planner.py`), dan LLM tidak punya tool untuk menyetujui atau mengeksekusi.
+
+1. Isi `GROQ_API_KEY` di `.env`. Untuk pindah ke DeepSeek: `LLM_PROVIDER=deepseek` dan
+   `DEEPSEEK_API_KEY`.
+2. Supervisor memanggil `POST /agent/runs`, lalu memantau `GET /agent/runs`.
+3. Rencana ditinjau di `GET /proposals/{id}`, lalu `approve`, `reject`, `PATCH`, atau
+   `request-revision`.
+
+Aturan yang belum ada di PRD dan perlu disepakati tim:
+
+- Transfer antar toko hanya diusulkan bila stok gudang kurang, tokonya satu rute, dan toko asal
+  tidak turun di bawah target stoknya.
+- Jadwal bawaan adalah besok pukul 09.00-17.00 WIB (`WORK_START`, `WORK_END` di `planner.py`).
+
+`AGENT_AUTO_RUN=true` menjalankan analisis setiap ada request atau laporan stok. Bawaannya mati
+karena kuota LLM gratis terbatas.
 
 ## Kirim ulang yang aman
 

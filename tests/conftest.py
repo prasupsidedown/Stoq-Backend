@@ -31,6 +31,10 @@ os.environ |= {
     "SUPABASE_PUBLISHABLE_KEY": "",
     "AUTH_JWT_ISSUER": "stoq-test",
     "CORS_ORIGINS": "[]",
+    # Test tidak boleh memanggil LLM sungguhan walau .env berisi API key.
+    "GROQ_API_KEY": "",
+    "DEEPSEEK_API_KEY": "",
+    "AGENT_AUTO_RUN": "false",
 }
 
 from alembic import command  # noqa: E402
@@ -39,9 +43,12 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import security  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.agent import service as agent_service  # noqa: E402
 from app.modules.auth import client as auth_client  # noqa: E402
 from scripts import seed  # noqa: E402
+from tests.fakes import FakeLLM  # noqa: E402
 
+ROUTE_UTARA = str(seed.stable_id("route", seed.ROUTES[0]))
 PRIVATE_KEY = ec.generate_private_key(ec.SECP256R1())
 
 
@@ -253,3 +260,31 @@ def make_assignment(execute, make_task):
         return assignment
 
     return make
+
+
+@pytest.fixture
+def llm(monkeypatch):
+    def use(*steps):
+        fake = FakeLLM(*steps)
+        monkeypatch.setattr(agent_service, "get_llm", lambda: fake)
+        return fake
+
+    return use
+
+
+@pytest.fixture
+def run(client, auth):
+    def post(route=ROUTE_UTARA):
+        response = client.post(
+            "/agent/runs", json={"route_id": route}, headers=auth(seed.SUPERVISOR[0])
+        )
+        assert response.status_code == 202, response.text
+        runs = client.get("/agent/runs", headers=auth(seed.SUPERVISOR[0])).json()
+        return next(r for r in runs if r["id"] == response.json()["id"])
+
+    return post
+
+
+@pytest.fixture
+def proposals(client, auth):
+    return lambda: client.get("/proposals", headers=auth(seed.SUPERVISOR[0])).json()
