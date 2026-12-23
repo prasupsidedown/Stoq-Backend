@@ -1,0 +1,99 @@
+# STOQ Backend
+
+API untuk STOQ, aplikasi manajemen konsinyasi dengan AI agent dan persetujuan manusia.
+Aplikasi mobile: [Stoq](https://github.com/prasupsidedown/Stoq).
+
+Stack: FastAPI, PostgreSQL (Supabase), Supabase Auth, Alembic.
+
+## Menjalankan di lokal
+
+Butuh Docker dan Python 3.12. Contoh untuk PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python scripts/init_env.py
+docker compose up -d --build --wait
+python -m scripts.seed
+```
+
+- API: http://localhost:8000
+- Dokumentasi interaktif: http://localhost:8000/docs
+- Kontrak untuk tim mobile: [docs/openapi.json](docs/openapi.json)
+
+Untuk pengembangan dengan auto-reload, jalankan `docker compose up -d --wait auth`,
+`alembic upgrade head`, lalu `uvicorn app.main:app --reload`.
+
+Dari emulator Android, API lokal diakses lewat `http://10.0.2.2:8000`.
+
+## Akun demo
+
+| Role | Email |
+|---|---|
+| Toko | `toko@stoq.example` (Toko Melati), `toko2@` sampai `toko10@stoq.example` |
+| Sales | `sales@stoq.example`, `sales2@stoq.example`, `sales3@stoq.example` |
+| Supervisor | `spv@stoq.example` |
+
+Password semua akun adalah nilai `SEED_PASSWORD` di `.env`. Data seluruhnya sintetis.
+`python -m scripts.seed --reset` menghapus semua transaksi dan mengembalikan stok awal.
+
+## Status endpoint
+
+| Endpoint | Status |
+|---|---|
+| `/auth/*`, `/me`, `/health` | Berfungsi |
+| Toko, request, laporan stok, penugasan, dashboard, agent, usulan | Kontrak saja, menjawab `501` |
+
+## Struktur
+
+```
+app/core/       konfigurasi, database, error, keamanan
+app/modules/    satu folder per modul: router dan schemas
+migrations/     sumber kebenaran skema database
+scripts/        init_env, seed, export_openapi
+tests/          test dengan PostgreSQL sungguhan
+```
+
+## Aturan stok
+
+Model stok mengikuti PRD: gudang ke toko. Sales mengantar barang dan tidak punya saldo stok.
+
+1. Penugasan dibuat: stok gudang direservasi.
+2. Dikirim: `on_hand` dan `reserved` gudang berkurang.
+3. Diterima: stok toko bertambah sebesar jumlah aktual.
+
+Setiap mutasi punya satu baris di `stock_movements` dengan `idempotency_key` unik.
+
+## Keamanan
+
+- Role dibaca dari tabel `users` pada setiap request, bukan dari token.
+- Semua tabel memakai RLS tanpa policy dan hak `anon`/`authenticated` dicabut, jadi database
+  tidak bisa dibaca langsung dengan anon key. Mobile hanya mengakses backend.
+- `SUPABASE_SECRET_KEY` hanya dipakai script seed. Jangan pernah menaruhnya di aplikasi mobile.
+
+Keterbatasan: setelah logout, access token yang sudah terbit tetap berlaku sampai kedaluwarsa
+(1 jam di lokal). Rate limit login masih mengandalkan Supabase Auth.
+
+## Test
+
+```powershell
+docker compose up -d --wait db
+pytest
+ruff check .
+```
+
+Test membuat ulang database `stoq_test` dan tidak menyentuh data lokal.
+Bila kontrak berubah, jalankan `python -m scripts.export_openapi` lalu commit hasilnya.
+
+## Memakai project Supabase
+
+1. Isi environment sesuai [.env.example](.env.example).
+2. Matikan registrasi mandiri di pengaturan Authentication.
+3. Pastikan project memakai JWT signing key asimetris (ES256 atau RS256).
+4. Jalankan `alembic upgrade head`, lalu `python -m scripts.seed`.
+
+## Branch
+
+- `main` selalu bisa dijalankan; perubahan masuk lewat pull request.
+- Nama branch: `feat/<id-backlog>-<singkat>` atau `fix/<singkat>`, contoh `feat/s1-10-request-barang`.
