@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
 from app.core.db import Db
 from app.core.schemas import READ, WRITE, IdempotencyKey
 from app.core.security import StoreOrSupervisor, StoreUser, SupervisorUser
+from app.modules.agent import service as agent
 from app.modules.requests import service
 from app.modules.requests.schemas import RejectRequestIn, RequestIn, RequestOut, RequestStatus
 
@@ -23,9 +24,15 @@ def list_requests(
 
 @router.post("", summary="Kirim request barang (Toko: Request Barang)", status_code=201, **WRITE)
 def create_request(
-    body: RequestIn, user: StoreUser, db: Db, idempotency_key: IdempotencyKey
+    body: RequestIn,
+    user: StoreUser,
+    db: Db,
+    idempotency_key: IdempotencyKey,
+    background: BackgroundTasks,
 ) -> RequestOut:
-    return service.create_request(db, user, body, idempotency_key)
+    request = service.create_request(db, user, body, idempotency_key)
+    agent.auto_run(db, background, user, request.store.id, "request")
+    return request
 
 
 @router.post(

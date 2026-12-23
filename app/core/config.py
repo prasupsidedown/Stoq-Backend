@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,6 +20,12 @@ class Settings(BaseSettings):
     supabase_publishable_key: str = ""
     auth_jwt_issuer: str = ""
     cors_origins: list[str] = []
+
+    llm_provider: Literal["groq", "deepseek"] = "groq"
+    groq_api_key: str = ""
+    deepseek_api_key: str = ""
+    llm_model: str = ""
+    agent_auto_run: bool = False
 
     @property
     def sqlalchemy_url(self) -> str:

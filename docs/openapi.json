@@ -3261,28 +3261,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
             "content": {
               "application/json": {
                 "schema": {
@@ -3303,7 +3283,7 @@
           "AI agent"
         ],
         "summary": "Jalankan analisis manual atau ulangi (Supervisor 05)",
-        "description": "Analisis berjalan di latar belakang; pantau lewat GET /agent/runs.",
+        "description": "Analisis berjalan di latar belakang; pantau lewat GET /agent/runs. Bila analisis yang sama masih berjalan, yang dikembalikan adalah analisis itu.",
         "operationId": "create_run_agent_runs_post",
         "requestBody": {
           "content": {
@@ -3368,16 +3348,6 @@
           },
           "422": {
             "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
             "content": {
               "application/json": {
                 "schema": {
@@ -3478,16 +3448,6 @@
             },
             "description": "Not Found"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -3497,16 +3457,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       }
@@ -3576,16 +3526,6 @@
             },
             "description": "Not Found"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -3595,16 +3535,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       },
@@ -3613,7 +3543,7 @@
           "Usulan & approval"
         ],
         "summary": "Edit jumlah, sales, atau jadwal tugas (Supervisor 07)",
-        "description": "Membuat revisi baru yang tetap harus disetujui. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
+        "description": "Membuat revisi baru yang tetap harus disetujui. Id tugas berubah di setiap revisi. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "update_proposal_proposals__proposal_id__patch",
         "security": [
           {
@@ -3702,16 +3632,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       }
@@ -3722,7 +3642,7 @@
           "Usulan & approval"
         ],
         "summary": "Setujui dan eksekusi (Supervisor 07)",
-        "description": "Bila stok berubah, dijawab `409 INSUFFICIENT_STOCK` dan usulan menjadi needs_revision. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
+        "description": "Bila stok berubah, dijawab `409 INSUFFICIENT_STOCK` dan usulan menjadi needs_revision. Perubahan lain, misalnya kebutuhan toko, dijawab `409 PROPOSAL_OUTDATED`, `INVALID_SALES`, atau `INVALID_SCHEDULE`. Panggilan ulang aman. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "approve_proposal_proposals__proposal_id__approve_post",
         "security": [
           {
@@ -3811,16 +3731,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       }
@@ -3920,16 +3830,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       }
@@ -3940,7 +3840,7 @@
           "Usulan & approval"
         ],
         "summary": "Minta AI susun ulang (Supervisor 07)",
-        "description": "Agent membuat revisi baru berdasarkan `note`. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
+        "description": "Agent membuat revisi baru berdasarkan `note` di latar belakang. Rencana berstatus needs_revision sampai revisi baru siap; pantau lewat GET /proposals/{id}. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "request_revision_proposals__proposal_id__request_revision_post",
         "security": [
           {
@@ -4029,16 +3929,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
           }
         }
       }
