@@ -14,6 +14,8 @@ from app.models import User
 
 # Hanya algoritma asimetris: kunci publik tidak bisa dipakai untuk memalsukan token.
 ALGORITHMS = ["ES256", "RS256"]
+# Jam server backend dan Supabase bisa berselisih; tanpa ini token yang baru terbit ditolak.
+CLOCK_SKEW_SECONDS = 10
 
 bearer = HTTPBearer(auto_error=False, description="access_token dari POST /auth/login")
 
@@ -33,6 +35,7 @@ def verify_token(token: str) -> uuid.UUID:
             algorithms=ALGORITHMS,
             audience="authenticated",
             issuer=get_settings().jwt_issuer,
+            leeway=CLOCK_SKEW_SECONDS,
             options={"require": ["exp", "sub", "aud", "iss"]},
         )
         return uuid.UUID(claims["sub"])

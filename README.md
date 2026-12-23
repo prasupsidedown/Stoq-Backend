@@ -5,27 +5,26 @@ Aplikasi mobile: [Stoq](https://github.com/prasupsidedown/Stoq).
 
 Stack: FastAPI, PostgreSQL (Supabase), Supabase Auth, Alembic.
 
-## Menjalankan di lokal
+## Menjalankan
 
-Butuh Docker dan Python 3.12. Contoh untuk PowerShell:
+Database dan login memakai project Supabase bersama; tidak ada database aplikasi di lokal.
+Butuh Python 3.12. Salin [.env.example](.env.example) menjadi `.env`, isi nilainya (minta ke
+pemegang project lewat jalur aman), lalu di PowerShell:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-python scripts/init_env.py
-docker compose up -d --build --wait
-python -m scripts.seed
+uvicorn app.main:app --reload
 ```
+
+Atau dengan Docker: `docker compose up -d --build`.
 
 - API: http://localhost:8000
 - Dokumentasi interaktif: http://localhost:8000/docs
 - Kontrak untuk tim mobile: [docs/openapi.json](docs/openapi.json)
 
-Untuk pengembangan dengan auto-reload, jalankan `docker compose up -d --wait auth`,
-`alembic upgrade head`, lalu `uvicorn app.main:app --reload`.
-
-Dari emulator Android, API lokal diakses lewat `http://10.0.2.2:8000`.
+Dari emulator Android, API di komputer yang sama diakses lewat `http://10.0.2.2:8000`.
 
 ## Akun demo
 
@@ -36,7 +35,8 @@ Dari emulator Android, API lokal diakses lewat `http://10.0.2.2:8000`.
 | Supervisor | `spv@stoq.example` |
 
 Password semua akun adalah nilai `SEED_PASSWORD` di `.env`. Data seluruhnya sintetis.
-`python -m scripts.seed --reset` menghapus semua transaksi dan mengembalikan stok awal.
+`python -m scripts.seed --reset` menghapus semua transaksi di Supabase dan mengembalikan stok awal.
+Perintah itu ditolak kecuali `ALLOW_DEMO_RESET=true`, dan berdampak ke seluruh tim.
 
 ## Status endpoint
 
@@ -77,7 +77,7 @@ Acuan: desain FigCraft "STOQ DESIGN".
 app/core/       konfigurasi, database, error, keamanan
 app/modules/    satu folder per modul: router, schemas, dan service
 migrations/     sumber kebenaran skema database
-scripts/        init_env, seed, export_openapi
+scripts/        seed, export_openapi
 tests/          test dengan PostgreSQL sungguhan
 ```
 
@@ -115,25 +115,32 @@ Key yang sama dengan isi berbeda dijawab `409 IDEMPOTENCY_KEY_REUSED`.
 - `SUPABASE_SECRET_KEY` hanya dipakai script seed. Jangan pernah menaruhnya di aplikasi mobile.
 
 Keterbatasan: setelah logout, access token yang sudah terbit tetap berlaku sampai kedaluwarsa
-(1 jam di lokal). Rate limit login masih mengandalkan Supabase Auth.
+(bawaan Supabase: 1 jam). Rate limit login masih mengandalkan Supabase Auth.
 
 ## Test
 
 ```powershell
-docker compose up -d --wait db
+docker compose up -d --wait test-db
 pytest
 ruff check .
 ```
 
-Test membuat ulang database `stoq_test` dan tidak menyentuh data lokal.
+Test memakai PostgreSQL sementara di Docker karena menghapus dan membuat ulang database. Test tidak
+pernah membaca `DATABASE_URL`, jadi data di Supabase aman.
 Bila kontrak berubah, jalankan `python -m scripts.export_openapi` lalu commit hasilnya.
 
-## Memakai project Supabase
+## Supabase
 
-1. Isi environment sesuai [.env.example](.env.example).
-2. Matikan registrasi mandiri di pengaturan Authentication.
-3. Pastikan project memakai JWT signing key asimetris (ES256 atau RS256).
-4. Jalankan `alembic upgrade head`, lalu `python -m scripts.seed`.
+Semua anggota tim memakai database yang sama, jadi migrasi tidak berjalan otomatis. Setelah ada
+file migrasi baru di `main`, satu orang menjalankan:
+
+```powershell
+alembic upgrade head
+```
+
+Untuk project Supabase baru: matikan **Allow new users to sign up** di Authentication > Sign In /
+Providers, pastikan JWT signing key memakai ES256 atau RS256, jalankan migrasi, lalu
+`python -m scripts.seed`.
 
 ## Branch
 

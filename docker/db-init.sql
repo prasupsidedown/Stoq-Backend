@@ -1,5 +1,5 @@
--- Meniru role dan schema bawaan Supabase supaya migrasi yang sama jalan di lokal,
--- test, dan project Supabase. File ini TIDAK dijalankan di Supabase.
+-- Meniru role dan schema bawaan Supabase di database test supaya migrasinya sama.
+-- Hanya dipakai tests/conftest.py; TIDAK dijalankan di Supabase.
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'anon') then

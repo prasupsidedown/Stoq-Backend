@@ -87,7 +87,10 @@ def store_email(index: int) -> str:
 def ensure_auth_users(emails: list[str], settings: SeedSettings) -> dict[str, uuid.UUID]:
     """Buat akun login yang belum ada dan samakan password dengan SEED_PASSWORD."""
     key = settings.supabase_secret_key
-    headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+    headers = {"apikey": key}
+    # Secret key Supabase (sb_secret_...) bukan JWT dan hanya boleh dikirim lewat apikey.
+    if not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
     with httpx.Client(base_url=get_settings().auth_url, headers=headers, timeout=30) as http:
         existing: dict[str, str] = {}
         page = 1

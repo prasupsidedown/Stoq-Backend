@@ -59,7 +59,7 @@ def test_token_tidak_sah_ditolak(client, user_ids, make_token):
     spv = user_ids["spv@stoq.example"]
     tokens = {
         "acak": "bukan.jwt.valid",
-        "kedaluwarsa": make_token(spv, exp=int(time.time()) - 10),
+        "kedaluwarsa": make_token(spv, exp=int(time.time()) - 60),
         "kunci lain": make_token(spv, key=ec.generate_private_key(ec.SECP256R1())),
         "alg none": jwt.encode({"sub": str(spv)}, None, algorithm="none"),
         "hs256": make_token(spv, key="x" * 32, algorithm="HS256"),
@@ -70,6 +70,15 @@ def test_token_tidak_sah_ditolak(client, user_ids, make_token):
     for name, token in tokens.items():
         response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
         assert response.status_code == 401, name
+
+
+def test_selisih_jam_kecil_dengan_supabase_ditoleransi(client, user_ids, make_token):
+    def status(detik):
+        token = make_token(user_ids["spv@stoq.example"], iat=int(time.time()) + detik)
+        return client.get("/me", headers={"Authorization": f"Bearer {token}"}).status_code
+
+    assert status(5) == 200
+    assert status(120) == 401
 
 
 def test_klaim_role_di_token_diabaikan(client, user_ids, make_token):

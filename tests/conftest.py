@@ -1,4 +1,4 @@
-"""Test memakai PostgreSQL sungguhan di database `stoq_test`, terpisah dari data lokal.
+"""Test memakai PostgreSQL sungguhan dari service `test-db`, tidak pernah Supabase.
 
 GoTrue diganti stub; token ditandatangani kunci ES256 khusus test.
 """
@@ -11,17 +11,17 @@ from pathlib import Path
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
-from dotenv import dotenv_values
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE_URL = os.environ.get("DATABASE_URL") or dotenv_values(ROOT / ".env").get("DATABASE_URL")
-if not BASE_URL:
-    raise RuntimeError("Jalankan `python scripts/init_env.py` dan `docker compose up -d db`.")
+# DATABASE_URL sengaja tidak dibaca: nilainya menunjuk ke Supabase.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+)
 
-admin_url = make_url(BASE_URL).set(drivername="postgresql+psycopg")
-if admin_url.host not in {"127.0.0.1", "localhost", "db"}:
+admin_url = make_url(TEST_DATABASE_URL).set(drivername="postgresql+psycopg")
+if admin_url.host not in {"127.0.0.1", "localhost"}:
     raise RuntimeError("Test membuat ulang database stoq_test; hanya boleh di server lokal.")
 test_url = admin_url.set(database="stoq_test")
 

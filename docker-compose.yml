@@ -1,63 +1,29 @@
-# Stack lokal: PostgreSQL + GoTrue (server Supabase Auth) + API.
-# Jalankan `python scripts/init_env.py` sekali untuk membuat .env.
+# Database dan login aplikasi: project Supabase dari .env (lihat .env.example).
 name: stoq
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?jalankan scripts/init_env.py}
-      AUTH_DB_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: postgres
-    ports: ["127.0.0.1:54322:5432"]
-    volumes:
-      - db-data:/var/lib/postgresql/data
-      - ./docker/db-init.sql:/opt/stoq/db-init.sql:ro
-      - ./docker/db-init.sh:/docker-entrypoint-initdb.d/00-stoq.sh:ro
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  auth:
-    image: supabase/gotrue:v2.200.0
-    depends_on:
-      db: { condition: service_healthy }
-    environment:
-      GOTRUE_API_HOST: 0.0.0.0
-      GOTRUE_API_PORT: 9999
-      API_EXTERNAL_URL: http://localhost:9999
-      GOTRUE_SITE_URL: http://localhost:8000
-      GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
-      GOTRUE_JWT_SECRET: ${LOCAL_JWT_SECRET}
-      GOTRUE_JWT_KEYS: ${LOCAL_JWT_KEYS}
-      GOTRUE_JWT_ISSUER: ${AUTH_JWT_ISSUER}
-      GOTRUE_JWT_AUD: authenticated
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_JWT_EXP: 3600
-      # Tidak ada registrasi mandiri di MVP; akun hanya dibuat lewat seed.
-      GOTRUE_DISABLE_SIGNUP: "true"
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-    ports: ["127.0.0.1:9999:9999"]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9999/health"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
   api:
     build: .
-    depends_on:
-      auth: { condition: service_healthy }
-    env_file: .env
+    # Hanya nilai yang dibaca API; secret key Supabase tidak ikut masuk ke container.
     environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
-      SUPABASE_AUTH_URL: http://auth:9999
-    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      DATABASE_URL: ${DATABASE_URL:?salin .env.example menjadi .env lalu isi}
+      SUPABASE_AUTH_URL: ${SUPABASE_AUTH_URL:?isi SUPABASE_AUTH_URL di .env}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?isi SUPABASE_PUBLISHABLE_KEY di .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-[]}
     ports: ["127.0.0.1:8000:8000"]
 
-volumes:
-  db-data:
+  # Khusus pytest: test menghapus dan membuat ulang database, jadi tidak boleh memakai Supabase.
+  # Datanya di memori dan hilang saat container berhenti.
+  test-db:
+    image: postgres:17-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    command: postgres -c fsync=off
+    tmpfs: /var/lib/postgresql/data
+    ports: ["127.0.0.1:54322:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
