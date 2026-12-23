@@ -118,6 +118,7 @@ def build_inventories(db: Session, stores: Sequence[Store]) -> list[StoreInvento
         StoreInventoryOut(
             store=StoreOut.model_validate(store),
             total_products=len(items[store.id]),
+            total_units=sum(item.recorded_qty for item in items[store.id]),
             low_stock_count=sum(item.stock_status != "ok" for item in items[store.id]),
             items=items[store.id],
         )

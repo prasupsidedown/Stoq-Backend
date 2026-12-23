@@ -132,11 +132,15 @@ def fake_gotrue(monkeypatch, user_ids, make_token):
 RESTORE = """
 delete from request_allocations; delete from assignment_items;
 delete from stock_movements where event_type <> 'initial';
-delete from assignments; delete from proposals; delete from agent_runs;
-delete from stock_reports; delete from requests; delete from audit_logs;
+update returns set assignment_id = null;
+delete from assignments; delete from proposals; delete from agent_runs; delete from returns;
+delete from store_visits; delete from stock_reports; delete from requests; delete from audit_logs;
 update store_inventory i set recorded_qty = m.on_hand_delta, version = 1
   from stock_movements m where m.store_id = i.store_id and m.product_id = i.product_id;
-update warehouse_inventory w set on_hand = m.on_hand_delta, reserved = 0, version = 1
+update sales_inventory i set recorded_qty = m.on_hand_delta, version = 1
+  from stock_movements m where m.sales_id = i.sales_id and m.product_id = i.product_id;
+update warehouse_inventory w
+  set on_hand = m.on_hand_delta, reserved = 0, returned_qty = 0, version = 1
   from stock_movements m where m.location = 'warehouse' and m.product_id = w.product_id;
 """
 
@@ -161,26 +165,74 @@ def execute(engine):
 
 
 @pytest.fixture
-def make_assignment(execute, user_ids):
-    """Penugasan KRP-01 untuk Toko Melati, seolah hasil approval dari tahap berikutnya."""
+def make_task(execute, user_ids):
+    """Rencana satu tugas KRP-01 untuk Toko Melati, seolah hasil agent dari tahap berikutnya."""
     store = seed.stable_id("store", "Toko Melati")
 
-    def make(status, qty=1, sales="sales@stoq.example", request_id=None, allocated=None):
+    def make(
+        qty=1,
+        sales="sales@stoq.example",
+        request_id=None,
+        return_id=None,
+        status="pending_approval",
+    ):
         proposal = execute(
-            """insert into proposals (store_id, status) values (:store, 'blocked') returning id""",
-            store=store,
+            """insert into proposals (route_id, plan_date, status)
+               values (:route, current_date, :status) returning id""",
+            route=seed.stable_id("route", seed.ROUTES[0]),
+            status=status,
         )
         execute(
             """insert into proposal_revisions (proposal_id, revision, created_by_type)
                values (:id, 1, 'agent')""",
             id=proposal,
         )
+        if request_id:
+            execute(
+                "insert into proposal_requests values (:id, 1, :request)",
+                id=proposal,
+                request=request_id,
+            )
+        task = execute(
+            """insert into proposal_tasks (proposal_id, revision, position, type, sales_id,
+                 source_store_id, destination_store_id, return_id, scheduled_start, scheduled_end)
+               values (:id, 1, 1, :type, :sales, :source, :destination, :return, now(),
+                       now() + interval '2 hours') returning id""",
+            **{
+                "id": proposal,
+                "type": "return_pickup" if return_id else "delivery",
+                "sales": user_ids[sales],
+                "source": store if return_id else None,
+                "destination": None if return_id else store,
+                "return": return_id,
+            },
+        )
+        execute(
+            """insert into proposal_task_items (task_id, product_id, desired_qty, qty)
+               values (:id, :product, :qty, :qty)""",
+            id=task,
+            product=seed.stable_id("product", "KRP-01"),
+            qty=qty,
+        )
+        return task
+
+    return make
+
+
+@pytest.fixture
+def make_assignment(execute, make_task):
+    """Penugasan dari satu tugas rencana, seolah hasil approval."""
+
+    def make(status, qty=1, request_id=None, allocated=None, **task):
+        # 'blocked' supaya rencana ini tidak ikut dihitung sebagai rencana aktif.
+        task_id = make_task(qty=qty, status="blocked", **task)
         assignment = execute(
-            """insert into assignments (proposal_id, proposal_revision, store_id, sales_id, status)
-               values (:id, 1, :store, :sales, :status) returning id""",
-            id=proposal,
-            store=store,
-            sales=user_ids[sales],
+            """insert into assignments (proposal_task_id, type, sales_id, source_store_id,
+                 destination_store_id, return_id, scheduled_start, scheduled_end, status)
+               select id, type, sales_id, source_store_id, destination_store_id, return_id,
+                 scheduled_start, scheduled_end, :status
+               from proposal_tasks where id = :task returning id""",
+            task=task_id,
             status=status,
         )
         item = execute(

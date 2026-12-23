@@ -279,7 +279,7 @@
         "tags": [
           "Toko & stok"
         ],
-        "summary": "Daftar toko yang boleh diakses (S07, S08)",
+        "summary": "Daftar toko yang boleh diakses",
         "operationId": "list_stores_stores_get",
         "responses": {
           "200": {
@@ -349,7 +349,7 @@
         "tags": [
           "Toko & stok"
         ],
-        "summary": "Stok satu toko (S02, S07, S08)",
+        "summary": "Stok satu toko (Toko: Daftar Stok)",
         "operationId": "get_store_inventory_stores__store_id__inventory_get",
         "security": [
           {
@@ -427,7 +427,7 @@
         "tags": [
           "Toko & stok"
         ],
-        "summary": "Pilihan sales saat mengedit usulan (S10)",
+        "summary": "Pilihan sales saat mengedit rencana (Supervisor 07)",
         "operationId": "list_eligible_sales_stores__store_id__sales_get",
         "security": [
           {
@@ -509,7 +509,7 @@
         "tags": [
           "Request barang"
         ],
-        "summary": "Daftar request, terbaru lebih dulu (S03, S08)",
+        "summary": "Daftar request, terbaru lebih dulu (Toko: Daftar Request)",
         "operationId": "list_requests_requests_get",
         "security": [
           {
@@ -620,7 +620,7 @@
         "tags": [
           "Request barang"
         ],
-        "summary": "Kirim request barang (S03)",
+        "summary": "Kirim request barang (Toko: Request Barang)",
         "operationId": "create_request_requests_post",
         "security": [
           {
@@ -814,12 +814,222 @@
         }
       }
     },
+    "/returns": {
+      "get": {
+        "tags": [
+          "Retur barang"
+        ],
+        "summary": "Daftar retur, terbaru lebih dulu (Toko: Riwayat Transaksi)",
+        "operationId": "list_returns_returns_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "submitted",
+                    "planned",
+                    "scheduled",
+                    "picked_up"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnOut"
+                  },
+                  "title": "Response List Returns Returns Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Retur barang"
+        ],
+        "summary": "Ajukan retur (Toko: Retur Barang)",
+        "description": "Stok toko belum berkurang sampai barang dijemput sales. Jumlah yang melebihi stok dijawab `422 RETURN_EXCEEDS_STOCK`.",
+        "operationId": "create_return_returns_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID yang dibuat aplikasi sekali per form. Kirim ulang dengan key yang sama mengembalikan data yang sudah tersimpan, bukan membuat data baru.",
+              "title": "Idempotency-Key"
+            },
+            "description": "UUID yang dibuat aplikasi sekali per form. Kirim ulang dengan key yang sama mengembalikan data yang sudah tersimpan, bukan membuat data baru."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/stock-reports": {
       "get": {
         "tags": [
           "Laporan stok"
         ],
-        "summary": "Daftar laporan stok, terbaru lebih dulu (S02, S07, S09)",
+        "summary": "Daftar laporan stok, terbaru lebih dulu",
         "description": "Toko melihat laporan tokonya, sales melihat laporan buatannya, supervisor melihat semua.",
         "operationId": "list_stock_reports_stock_reports_get",
         "security": [
@@ -855,8 +1065,7 @@
                   "enum": [
                     "pending",
                     "validated",
-                    "rejected",
-                    "stale"
+                    "revision_requested"
                   ],
                   "type": "string"
                 },
@@ -929,7 +1138,7 @@
         "tags": [
           "Laporan stok"
         ],
-        "summary": "Kirim laporan stok (S02, S07)",
+        "summary": "Kirim laporan stok (Toko: Konfirmasi Stok Sisa, Sales 03)",
         "description": "Laporan masuk antrean validasi dan tidak langsung mengubah stok tercatat.",
         "operationId": "create_stock_report_stock_reports_post",
         "security": [
@@ -1025,13 +1234,256 @@
         }
       }
     },
+    "/stock-reports/{report_id}/photos/{position}": {
+      "put": {
+        "tags": [
+          "Laporan stok"
+        ],
+        "summary": "Unggah atau ganti foto lampiran (Sales 03)",
+        "description": "Kirim isi file langsung sebagai body, bukan multipart. Maksimal 3 foto, 2 MB per foto. Hanya pelapor, dan hanya sebelum ditinjau.",
+        "operationId": "upload_photo_stock_reports__report_id__photos__position__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 3,
+              "minimum": 1,
+              "title": "Position"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockReportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Laporan stok"
+        ],
+        "summary": "Unduh foto lampiran (Supervisor 04)",
+        "operationId": "download_photo_stock_reports__report_id__photos__position__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 3,
+              "minimum": 1,
+              "title": "Position"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/stock-reports/{report_id}/review": {
       "post": {
         "tags": [
           "Laporan stok"
         ],
-        "summary": "Validasi atau tolak laporan (S09)",
-        "description": "Laporan usang ditolak dengan `409 STALE_VERSION`; minta laporan terbaru.",
+        "summary": "Validasi atau minta perbaikan (Supervisor 04)",
+        "description": "Setelah diminta perbaikan, pelapor mengirim laporan baru. Laporan usang dijawab `409 STALE_VERSION`.",
         "operationId": "review_stock_report_stock_reports__report_id__review_post",
         "security": [
           {
@@ -1134,12 +1586,353 @@
         }
       }
     },
+    "/sales/me/dashboard": {
+      "get": {
+        "tags": [
+          "Beranda & stok bawaan sales"
+        ],
+        "summary": "Ringkasan tugas hari ini (Sales 01)",
+        "operationId": "get_dashboard_sales_me_dashboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesDashboardOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not Implemented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/sales/me/inventory": {
+      "get": {
+        "tags": [
+          "Beranda & stok bawaan sales"
+        ],
+        "summary": "Stok yang sedang dibawa (Sales 03)",
+        "operationId": "get_carried_stock_sales_me_inventory_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarriedStockOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/visits": {
+      "get": {
+        "tags": [
+          "Kunjungan toko"
+        ],
+        "summary": "Daftar kunjungan, terbaru lebih dulu",
+        "description": "Sales melihat kunjungannya sendiri, supervisor melihat semua.",
+        "operationId": "list_visits_visits_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VisitOut"
+                  },
+                  "title": "Response List Visits Visits Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Kunjungan toko"
+        ],
+        "summary": "Catat kunjungan (Sales 04)",
+        "operationId": "create_visit_visits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID yang dibuat aplikasi sekali per form. Kirim ulang dengan key yang sama mengembalikan data yang sudah tersimpan, bukan membuat data baru.",
+              "title": "Idempotency-Key"
+            },
+            "description": "UUID yang dibuat aplikasi sekali per form. Kirim ulang dengan key yang sama mengembalikan data yang sudah tersimpan, bukan membuat data baru."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/assignments": {
       "get": {
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Daftar tugas/pengiriman sesuai role (S04, S05, S08)",
+        "summary": "Daftar tugas (Sales 02, Toko: Tracking Pengiriman)",
+        "description": "Toko melihat tugas yang menuju atau mengambil dari tokonya, sales melihat tugasnya sendiri, supervisor melihat semua. `date` memakai zona waktu Asia/Jakarta.",
         "operationId": "list_assignments_assignments_get",
         "security": [
           {
@@ -1157,8 +1950,10 @@
                   "enum": [
                     "assigned",
                     "shipped",
+                    "arrived",
                     "received",
                     "received_with_discrepancy",
+                    "picked_up",
                     "failed"
                   ],
                   "type": "string"
@@ -1168,6 +1963,44 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "delivery",
+                    "transfer",
+                    "return_pickup"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
             }
           }
         ],
@@ -1254,7 +2087,7 @@
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Detail tugas (S06)",
+        "summary": "Detail tugas (Sales 05, 06)",
         "operationId": "get_assignment_assignments__assignment_id__get",
         "security": [
           {
@@ -1352,8 +2185,8 @@
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Tandai dikirim (S06)",
-        "description": "Tanpa body: jumlah mengikuti penugasan. Panggilan ulang aman.",
+        "summary": "Mulai antar: assigned ke shipped",
+        "description": "Untuk delivery dan transfer. Barang pindah ke stok bawaan sales. Tanpa body: jumlah mengikuti penugasan. Panggilan ulang aman.",
         "operationId": "ship_assignment_assignments__assignment_id__ship_post",
         "security": [
           {
@@ -1446,12 +2279,230 @@
         }
       }
     },
+    "/assignments/{assignment_id}/deliver": {
+      "post": {
+        "tags": [
+          "Penugasan & pengiriman"
+        ],
+        "summary": "Konfirmasi penyerahan di toko: shipped ke arrived (Sales 07a)",
+        "description": "Stok toko belum bertambah sampai toko mengonfirmasi penerimaan.",
+        "operationId": "deliver_assignment_assignments__assignment_id__deliver_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          }
+        }
+      }
+    },
+    "/assignments/{assignment_id}/pickup": {
+      "post": {
+        "tags": [
+          "Penugasan & pengiriman"
+        ],
+        "summary": "Konfirmasi pengambilan retur: assigned ke picked_up (Sales 07b)",
+        "description": "Hanya untuk return_pickup. Stok toko berkurang sebesar jumlah yang diambil.",
+        "operationId": "pickup_return_assignments__assignment_id__pickup_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          }
+        }
+      }
+    },
     "/assignments/{assignment_id}/fail": {
       "post": {
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Laporkan gagal kirim (S06)",
+        "summary": "Laporkan tugas gagal",
         "description": "Agent menyusun rencana lanjutan yang tetap butuh persetujuan supervisor.",
         "operationId": "fail_assignment_assignments__assignment_id__fail_post",
         "security": [
@@ -1476,7 +2527,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FailDeliveryIn"
+                "$ref": "#/components/schemas/FailIn"
               }
             }
           }
@@ -1560,7 +2611,8 @@
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Konfirmasi penerimaan (S04)",
+        "summary": "Konfirmasi penerimaan oleh toko tujuan (Toko: Konfirmasi Penerimaan)",
+        "description": "Stok toko bertambah sebesar jumlah yang diterima.",
         "operationId": "receive_assignment_assignments__assignment_id__receive_post",
         "security": [
           {
@@ -1584,7 +2636,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReceiveIn"
+                "$ref": "#/components/schemas/CountIn"
               }
             }
           }
@@ -1668,7 +2720,7 @@
         "tags": [
           "Penugasan & pengiriman"
         ],
-        "summary": "Catat review selisih penerimaan (S09)",
+        "summary": "Catat review selisih penerimaan",
         "description": "Hanya mencatat review; stok tidak berubah.",
         "operationId": "review_discrepancy_assignments__assignment_id__review_discrepancy_post",
         "security": [
@@ -1772,12 +2824,139 @@
         }
       }
     },
+    "/activities": {
+      "get": {
+        "tags": [
+          "Riwayat & audit log"
+        ],
+        "summary": "Riwayat aktivitas, terbaru lebih dulu (Sales 08, Supervisor 08)",
+        "description": "Sales hanya melihat aktivitasnya sendiri; supervisor melihat semuanya.",
+        "operationId": "list_activities_activities_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "request",
+                    "stock_report",
+                    "return",
+                    "visit",
+                    "proposal",
+                    "assignment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityOut"
+                  },
+                  "title": "Response List Activities Activities Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/supervisor/dashboard": {
       "get": {
         "tags": [
           "Dashboard supervisor"
         ],
-        "summary": "Ringkasan dan monitoring stok (S08)",
+        "summary": "Dashboard operasional (Supervisor 01)",
         "operationId": "get_dashboard_supervisor_dashboard_get",
         "responses": {
           "200": {
@@ -1858,12 +3037,184 @@
         ]
       }
     },
+    "/supervisor/stock": {
+      "get": {
+        "tags": [
+          "Dashboard supervisor"
+        ],
+        "summary": "Monitoring stok per lokasi (Supervisor 02)",
+        "operationId": "get_stock_monitoring_supervisor_stock_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMonitoringOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not Implemented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/supervisor/sales": {
+      "get": {
+        "tags": [
+          "Dashboard supervisor"
+        ],
+        "summary": "Monitoring sales (Supervisor 03)",
+        "operationId": "get_sales_monitoring_supervisor_sales_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesMonitoringOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not Implemented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/agent/runs": {
       "get": {
         "tags": [
           "AI agent"
         ],
-        "summary": "Aktivitas agent (S10)",
+        "summary": "Hasil analisis agent, terbaru lebih dulu (Supervisor 05)",
         "operationId": "list_runs_agent_runs_get",
         "responses": {
           "200": {
@@ -1951,7 +3302,7 @@
         "tags": [
           "AI agent"
         ],
-        "summary": "Jalankan analisis manual atau ulangi (S10)",
+        "summary": "Jalankan analisis manual atau ulangi (Supervisor 05)",
         "description": "Analisis berjalan di latar belakang; pantau lewat GET /agent/runs.",
         "operationId": "create_run_agent_runs_post",
         "requestBody": {
@@ -2048,7 +3399,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Daftar usulan (S10)",
+        "summary": "Daftar rencana AI (Supervisor 05)",
         "operationId": "list_proposals_proposals_get",
         "security": [
           {
@@ -2165,7 +3516,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Detail usulan (S10)",
+        "summary": "Rincian kegiatan rencana (Supervisor 06)",
         "operationId": "get_proposal_proposals__proposal_id__get",
         "security": [
           {
@@ -2261,7 +3612,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Edit jumlah atau sales (S10)",
+        "summary": "Edit jumlah, sales, atau jadwal tugas (Supervisor 07)",
         "description": "Membuat revisi baru yang tetap harus disetujui. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "update_proposal_proposals__proposal_id__patch",
         "security": [
@@ -2370,7 +3721,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Setujui dan eksekusi (S10)",
+        "summary": "Setujui dan eksekusi (Supervisor 07)",
         "description": "Bila stok berubah, dijawab `409 INSUFFICIENT_STOCK` dan usulan menjadi needs_revision. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "approve_proposal_proposals__proposal_id__approve_post",
         "security": [
@@ -2479,7 +3830,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Tolak usulan (S10)",
+        "summary": "Tolak rencana (Supervisor 07)",
         "description": "Request toko tetap terbuka untuk direncanakan ulang. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "reject_proposal_proposals__proposal_id__reject_post",
         "security": [
@@ -2588,7 +3939,7 @@
         "tags": [
           "Usulan & approval"
         ],
-        "summary": "Minta agent menyusun ulang (S10)",
+        "summary": "Minta AI susun ulang (Supervisor 07)",
         "description": "Agent membuat revisi baru berdasarkan `note`. Bila `revision` bukan revisi terbaru, dijawab `409 STALE_VERSION`.",
         "operationId": "request_revision_proposals__proposal_id__request_revision_post",
         "security": [
@@ -2720,6 +4071,126 @@
   },
   "components": {
     "schemas": {
+      "ActivityOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Kirim id terkecil sebagai `before` untuk halaman berikutnya."
+          },
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "request",
+              "stock_report",
+              "return",
+              "visit",
+              "proposal",
+              "assignment"
+            ],
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "examples": [
+              "AI-022"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "actor_type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "system"
+            ],
+            "title": "Actor Type"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActorOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null bila pelakunya agent atau sistem."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "event_type",
+          "code",
+          "title",
+          "description",
+          "actor_type",
+          "actor",
+          "created_at"
+        ],
+        "title": "ActivityOut"
+      },
+      "ActorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "store",
+              "sales",
+              "supervisor"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "ActorOut"
+      },
       "AgentRunOut": {
         "properties": {
           "id": {
@@ -2727,17 +4198,15 @@
             "format": "uuid",
             "title": "Id"
           },
-          "store_id": {
+          "route": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "$ref": "#/components/schemas/RouteRef"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Store Id"
+            ]
           },
           "trigger": {
             "type": "string",
@@ -2770,6 +4239,13 @@
               }
             ],
             "title": "Summary"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings"
           },
           "error_code": {
             "anyOf": [
@@ -2829,10 +4305,11 @@
         "type": "object",
         "required": [
           "id",
-          "store_id",
+          "route",
           "trigger",
           "status",
           "summary",
+          "findings",
           "error_code",
           "error_message",
           "tools",
@@ -2878,6 +4355,18 @@
             ],
             "title": "Shipped Qty"
           },
+          "handled_qty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled Qty",
+            "description": "Dicatat sales: diserahkan ke toko atau diambil."
+          },
           "received_qty": {
             "anyOf": [
               {
@@ -2887,7 +4376,8 @@
                 "type": "null"
               }
             ],
-            "title": "Received Qty"
+            "title": "Received Qty",
+            "description": "Dikonfirmasi toko penerima."
           }
         },
         "type": "object",
@@ -2895,6 +4385,7 @@
           "product",
           "planned_qty",
           "shipped_qty",
+          "handled_qty",
           "received_qty"
         ],
         "title": "AssignmentItemOut"
@@ -2906,13 +4397,56 @@
             "format": "uuid",
             "title": "Id"
           },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "KIR untuk pengiriman, RTR untuk retur.",
+            "examples": [
+              "KIR-024"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "delivery",
+              "transfer",
+              "return_pickup"
+            ],
+            "title": "Type"
+          },
           "proposal_id": {
             "type": "string",
             "format": "uuid",
             "title": "Proposal Id"
           },
-          "store": {
-            "$ref": "#/components/schemas/StoreOut"
+          "proposal_code": {
+            "type": "string",
+            "title": "Proposal Code",
+            "examples": [
+              "AI-022"
+            ]
+          },
+          "source_store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null berarti dari gudang."
+          },
+          "destination_store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null berarti ke gudang."
           },
           "sales": {
             "$ref": "#/components/schemas/SalesRef"
@@ -2922,13 +4456,47 @@
             "enum": [
               "assigned",
               "shipped",
+              "arrived",
               "received",
               "received_with_discrepancy",
+              "picked_up",
               "failed"
             ],
             "title": "Status"
           },
-          "note": {
+          "scheduled_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scheduled Start"
+          },
+          "scheduled_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scheduled End"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "return_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDetailOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Terisi untuk return_pickup."
+          },
+          "sales_note": {
             "anyOf": [
               {
                 "type": "string"
@@ -2937,14 +4505,18 @@
                 "type": "null"
               }
             ],
-            "title": "Note"
+            "title": "Sales Note"
           },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AssignmentItemOut"
-            },
-            "type": "array",
-            "title": "Items"
+          "receiver_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiver Note"
           },
           "created_at": {
             "type": "string",
@@ -2963,7 +4535,7 @@
             ],
             "title": "Shipped At"
           },
-          "received_at": {
+          "arrived_at": {
             "anyOf": [
               {
                 "type": "string",
@@ -2973,7 +4545,19 @@
                 "type": "null"
               }
             ],
-            "title": "Received At"
+            "title": "Arrived At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
           },
           "failed_at": {
             "anyOf": [
@@ -3025,15 +4609,25 @@
         "type": "object",
         "required": [
           "id",
+          "code",
+          "type",
           "proposal_id",
-          "store",
+          "proposal_code",
+          "source_store",
+          "destination_store",
           "sales",
           "status",
-          "note",
+          "scheduled_start",
+          "scheduled_end",
+          "total_units",
           "items",
+          "return_request",
+          "sales_note",
+          "receiver_note",
           "created_at",
           "shipped_at",
-          "received_at",
+          "arrived_at",
+          "completed_at",
           "failed_at",
           "failure_reason",
           "discrepancy_reviewed_at",
@@ -3041,23 +4635,162 @@
         ],
         "title": "AssignmentOut"
       },
+      "AttentionOut": {
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductRef"
+          },
+          "recorded_qty": {
+            "type": "integer",
+            "title": "Recorded Qty"
+          },
+          "reorder_point": {
+            "type": "integer",
+            "title": "Reorder Point"
+          },
+          "stock_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "low",
+              "empty"
+            ],
+            "title": "Stock Status"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id",
+            "description": "Rencana aktif yang mengisi stok ini."
+          }
+        },
+        "type": "object",
+        "required": [
+          "store",
+          "product",
+          "recorded_qty",
+          "reorder_point",
+          "stock_status",
+          "proposal_id"
+        ],
+        "title": "AttentionOut"
+      },
+      "CarriedItemOut": {
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductRef"
+          },
+          "recorded_qty": {
+            "type": "integer",
+            "title": "Recorded Qty"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "recorded_qty",
+          "updated_at"
+        ],
+        "title": "CarriedItemOut"
+      },
+      "CarriedStockOut": {
+        "properties": {
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CarriedItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_units",
+          "items"
+        ],
+        "title": "CarriedStockOut"
+      },
+      "CountIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CountedItemIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "description": "Wajib memuat semua produk tugas, tidak melebihi jumlah yang ditugaskan."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Catatan selisih."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CountIn",
+        "description": "Hasil hitung barang oleh sales atau toko."
+      },
+      "CountedItemIn": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Qty"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "CountedItemIn"
+      },
       "DashboardOut": {
         "properties": {
-          "active_stores": {
-            "type": "integer",
-            "title": "Active Stores"
-          },
-          "low_stock_items": {
-            "type": "integer",
-            "title": "Low Stock Items"
-          },
-          "open_requests": {
-            "type": "integer",
-            "title": "Open Requests"
-          },
-          "active_assignments": {
-            "type": "integer",
-            "title": "Active Assignments"
+          "area": {
+            "type": "string",
+            "title": "Area"
           },
           "pending_proposals": {
             "type": "integer",
@@ -3067,36 +4800,42 @@
             "type": "integer",
             "title": "Pending Reports"
           },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units",
+            "description": "Gudang + stok bawaan sales + toko."
+          },
+          "open_requests": {
+            "type": "integer",
+            "title": "Open Requests"
+          },
+          "tasks_today": {
+            "$ref": "#/components/schemas/TaskProgress"
+          },
+          "scheduled_return_units": {
+            "type": "integer",
+            "title": "Scheduled Return Units"
+          },
+          "low_stock_items": {
+            "type": "integer",
+            "title": "Low Stock Items"
+          },
           "unreviewed_discrepancies": {
             "type": "integer",
             "title": "Unreviewed Discrepancies"
-          },
-          "warehouse": {
-            "items": {
-              "$ref": "#/components/schemas/WarehouseItemOut"
-            },
-            "type": "array",
-            "title": "Warehouse"
-          },
-          "stores": {
-            "items": {
-              "$ref": "#/components/schemas/StoreInventoryOut"
-            },
-            "type": "array",
-            "title": "Stores"
           }
         },
         "type": "object",
         "required": [
-          "active_stores",
-          "low_stock_items",
-          "open_requests",
-          "active_assignments",
+          "area",
           "pending_proposals",
           "pending_reports",
-          "unreviewed_discrepancies",
-          "warehouse",
-          "stores"
+          "total_units",
+          "open_requests",
+          "tasks_today",
+          "scheduled_return_units",
+          "low_stock_items",
+          "unreviewed_discrepancies"
         ],
         "title": "DashboardOut"
       },
@@ -3218,9 +4957,10 @@
             "type": "integer",
             "title": "Request Need"
           },
-          "warehouse_available": {
+          "source_available": {
             "type": "integer",
-            "title": "Warehouse Available"
+            "title": "Source Available",
+            "description": "Stok yang bisa diambil dari gudang atau toko asal."
           }
         },
         "type": "object",
@@ -3232,11 +4972,11 @@
           "reorder_point",
           "target_stock",
           "request_need",
-          "warehouse_available"
+          "source_available"
         ],
         "title": "EvidenceOut"
       },
-      "FailDeliveryIn": {
+      "FailIn": {
         "properties": {
           "reason": {
             "type": "string",
@@ -3250,7 +4990,146 @@
         "required": [
           "reason"
         ],
-        "title": "FailDeliveryIn"
+        "title": "FailIn"
+      },
+      "FieldActivityOut": {
+        "properties": {
+          "sales": {
+            "$ref": "#/components/schemas/SalesRef"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "delivery",
+                  "transfer",
+                  "return_pickup"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "visit"
+              }
+            ],
+            "title": "Type"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "assigned",
+                  "shipped",
+                  "arrived",
+                  "received",
+                  "received_with_discrepancy",
+                  "picked_up",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "null untuk kunjungan yang sudah tercatat."
+          },
+          "scheduled_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Start"
+          },
+          "scheduled_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled End"
+          },
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales",
+          "type",
+          "store",
+          "status",
+          "scheduled_start",
+          "scheduled_end",
+          "assignment_id"
+        ],
+        "title": "FieldActivityOut"
+      },
+      "FindingOut": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "low_stock",
+              "redistribution",
+              "return_ready"
+            ],
+            "title": "Type"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef",
+            "description": "Toko yang membutuhkan tindakan."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "examples": [
+              "Stok menipis"
+            ]
+          },
+          "recommendation": {
+            "type": "string",
+            "title": "Recommendation",
+            "examples": [
+              "Isi ulang 16 unit"
+            ]
+          },
+          "units": {
+            "type": "integer",
+            "title": "Units"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "store",
+          "title",
+          "recommendation",
+          "units"
+        ],
+        "title": "FindingOut"
       },
       "InventoryItemOut": {
         "properties": {
@@ -3383,14 +5262,42 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area"
+          },
+          "warehouse_name": {
+            "type": "string",
+            "title": "Warehouse Name"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "area",
+          "warehouse_name"
         ],
         "title": "OrganizationOut"
+      },
+      "PhotoOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "content_type"
+        ],
+        "title": "PhotoOut"
       },
       "ProductRef": {
         "properties": {
@@ -3421,65 +5328,19 @@
         ],
         "title": "ProductRef"
       },
-      "ProposalItemIn": {
-        "properties": {
-          "product_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Product Id"
-          },
-          "qty": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Qty"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "product_id",
-          "qty"
-        ],
-        "title": "ProposalItemIn"
-      },
-      "ProposalItemOut": {
-        "properties": {
-          "product": {
-            "$ref": "#/components/schemas/ProductRef"
-          },
-          "desired_qty": {
-            "type": "integer",
-            "title": "Desired Qty"
-          },
-          "qty": {
-            "type": "integer",
-            "title": "Qty"
-          },
-          "unmet_qty": {
-            "type": "integer",
-            "title": "Unmet Qty"
-          },
-          "evidence": {
-            "$ref": "#/components/schemas/EvidenceOut"
-          }
-        },
-        "type": "object",
-        "required": [
-          "product",
-          "desired_qty",
-          "qty",
-          "unmet_qty",
-          "evidence"
-        ],
-        "title": "ProposalItemOut"
-      },
       "ProposalOut": {
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "AI-022"
+            ]
           },
           "run_id": {
             "anyOf": [
@@ -3493,18 +5354,13 @@
             ],
             "title": "Run Id"
           },
-          "store": {
-            "$ref": "#/components/schemas/StoreOut"
+          "route": {
+            "$ref": "#/components/schemas/RouteRef"
           },
-          "sales": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SalesRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Plan Date"
           },
           "revision": {
             "type": "integer",
@@ -3523,23 +5379,21 @@
             ],
             "title": "Status"
           },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
-          "items": {
+          "tasks": {
             "items": {
-              "$ref": "#/components/schemas/ProposalItemOut"
+              "$ref": "#/components/schemas/ProposalTaskOut"
             },
             "type": "array",
-            "title": "Items"
+            "title": "Tasks"
+          },
+          "request_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Request Ids",
+            "description": "Permintaan toko yang tercakup."
           },
           "decision_note": {
             "anyOf": [
@@ -3563,19 +5417,6 @@
               }
             ],
             "title": "Approved At"
-          },
-          "assignment_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Assignment Id",
-            "description": "Terisi setelah status executed."
           },
           "failure_code": {
             "anyOf": [
@@ -3602,16 +5443,16 @@
         "type": "object",
         "required": [
           "id",
+          "code",
           "run_id",
-          "store",
-          "sales",
+          "route",
+          "plan_date",
           "revision",
           "status",
-          "reason",
-          "items",
+          "tasks",
+          "request_ids",
           "decision_note",
           "approved_at",
-          "assignment_id",
           "failure_code",
           "created_at",
           "updated_at"
@@ -3626,7 +5467,99 @@
             "title": "Revision",
             "description": "Revisi yang sedang dilihat supervisor."
           },
-          "sales_id": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskPatchIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Tasks",
+            "description": "Hanya tugas yang diubah."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "tasks"
+        ],
+        "title": "ProposalPatchIn"
+      },
+      "ProposalTaskOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "delivery",
+              "transfer",
+              "return_pickup"
+            ],
+            "title": "Type"
+          },
+          "source_store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null berarti dari gudang."
+          },
+          "destination_store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null berarti ke gudang."
+          },
+          "sales": {
+            "$ref": "#/components/schemas/SalesRef"
+          },
+          "scheduled_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scheduled Start"
+          },
+          "scheduled_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scheduled End"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "return_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -3636,74 +5569,38 @@
                 "type": "null"
               }
             ],
-            "title": "Sales Id"
+            "title": "Return Id"
           },
-          "items": {
+          "assignment_id": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/ProposalItemIn"
-                },
-                "type": "array",
-                "maxItems": 50,
-                "minItems": 1
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Items",
-            "description": "Menggantikan seluruh item."
+            "title": "Assignment Id",
+            "description": "Terisi setelah rencana dieksekusi."
           }
         },
-        "additionalProperties": false,
         "type": "object",
         "required": [
-          "revision"
+          "id",
+          "type",
+          "source_store",
+          "destination_store",
+          "sales",
+          "scheduled_start",
+          "scheduled_end",
+          "total_units",
+          "reason",
+          "items",
+          "return_id",
+          "assignment_id"
         ],
-        "title": "ProposalPatchIn"
-      },
-      "ReceiveIn": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ReceivedItemIn"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "minItems": 1,
-            "title": "Items",
-            "description": "Wajib memuat semua produk pengiriman, tidak melebihi jumlah dikirim."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "ReceiveIn"
-      },
-      "ReceivedItemIn": {
-        "properties": {
-          "product_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Product Id"
-          },
-          "received_qty": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Received Qty"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "product_id",
-          "received_qty"
-        ],
-        "title": "ReceivedItemIn"
+        "title": "ProposalTaskOut"
       },
       "RefreshIn": {
         "properties": {
@@ -3846,6 +5743,13 @@
             "format": "uuid",
             "title": "Id"
           },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "REQ-012"
+            ]
+          },
           "store": {
             "$ref": "#/components/schemas/StoreRef"
           },
@@ -3904,6 +5808,7 @@
         "type": "object",
         "required": [
           "id",
+          "code",
           "store",
           "status",
           "is_partial",
@@ -3913,6 +5818,200 @@
           "created_at"
         ],
         "title": "RequestOut"
+      },
+      "ReturnDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "RET-003"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "damaged_packaging",
+              "unsold",
+              "expired",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "reason_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "reason",
+          "reason_note"
+        ],
+        "title": "ReturnDetailOut"
+      },
+      "ReturnIn": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Qty"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "damaged_packaging",
+              "unsold",
+              "expired",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "reason_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Note",
+            "description": "Wajib bila reason = other."
+          },
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id",
+            "description": "Pengiriman asal barang, bila diketahui."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty",
+          "reason"
+        ],
+        "title": "ReturnIn"
+      },
+      "ReturnOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "RET-003"
+            ]
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductRef"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "damaged_packaging",
+              "unsold",
+              "expired",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "reason_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Note"
+          },
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "planned",
+              "scheduled",
+              "picked_up"
+            ],
+            "title": "Status",
+            "description": "submitted: dalam peninjauan; planned: masuk rencana AI; scheduled: disetujui dan menunggu dijemput; picked_up: sudah diambil sales."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "store",
+          "product",
+          "qty",
+          "reason",
+          "reason_note",
+          "assignment_id",
+          "status",
+          "created_at"
+        ],
+        "title": "ReturnOut"
       },
       "ReviewDiscrepancyIn": {
         "properties": {
@@ -3935,8 +6034,8 @@
           "decision": {
             "type": "string",
             "enum": [
-              "approve",
-              "reject"
+              "validate",
+              "request_revision"
             ],
             "title": "Decision"
           },
@@ -3961,9 +6060,28 @@
         ],
         "title": "ReviewReportIn"
       },
+      "RouteRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RouteRef"
+      },
       "RunIn": {
         "properties": {
-          "store_id": {
+          "route_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -3973,13 +6091,73 @@
                 "type": "null"
               }
             ],
-            "title": "Store Id",
-            "description": "Kosongkan untuk menganalisis semua toko."
+            "title": "Route Id",
+            "description": "Kosongkan untuk menganalisis semua rute."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "RunIn"
+      },
+      "SalesDashboardOut": {
+        "properties": {
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tasks_today": {
+            "$ref": "#/components/schemas/TaskProgress"
+          },
+          "next_assignment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tugas berikutnya yang belum selesai."
+          },
+          "carried_units": {
+            "type": "integer",
+            "title": "Carried Units"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "tasks_today",
+          "next_assignment",
+          "carried_units"
+        ],
+        "title": "SalesDashboardOut"
+      },
+      "SalesMonitoringOut": {
+        "properties": {
+          "tasks_today": {
+            "$ref": "#/components/schemas/TaskProgress"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/FieldActivityOut"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tasks_today",
+          "recent"
+        ],
+        "title": "SalesMonitoringOut"
       },
       "SalesRef": {
         "properties": {
@@ -3999,6 +6177,23 @@
           "name"
         ],
         "title": "SalesRef"
+      },
+      "SalesStockOut": {
+        "properties": {
+          "sales": {
+            "$ref": "#/components/schemas/SalesRef"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales",
+          "total_units"
+        ],
+        "title": "SalesStockOut"
       },
       "SessionOut": {
         "properties": {
@@ -4035,12 +6230,67 @@
         ],
         "title": "SessionOut"
       },
+      "StockMonitoringOut": {
+        "properties": {
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "warehouse": {
+            "$ref": "#/components/schemas/WarehouseStockOut"
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/SalesStockOut"
+            },
+            "type": "array",
+            "title": "Sales"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreStockOut"
+            },
+            "type": "array",
+            "title": "Stores"
+          },
+          "needs_attention": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionOut"
+            },
+            "type": "array",
+            "title": "Needs Attention"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_units",
+          "updated_at",
+          "warehouse",
+          "sales",
+          "stores",
+          "needs_attention"
+        ],
+        "title": "StockMonitoringOut"
+      },
       "StockReportIn": {
         "properties": {
           "store_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Store Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id",
+            "description": "Toko yang dihitung stoknya. Bila kosong: sales melaporkan stok bawaannya, toko melaporkan stok tokonya sendiri."
           },
           "items": {
             "items": {
@@ -4068,7 +6318,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "store_id",
           "items"
         ],
         "title": "StockReportIn"
@@ -4131,8 +6380,23 @@
             "format": "uuid",
             "title": "Id"
           },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "LPR-021"
+            ]
+          },
           "store": {
-            "$ref": "#/components/schemas/StoreRef"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null untuk laporan stok bawaan sales."
           },
           "reporter": {
             "$ref": "#/components/schemas/ReporterOut"
@@ -4150,8 +6414,7 @@
             "enum": [
               "pending",
               "validated",
-              "rejected",
-              "stale"
+              "revision_requested"
             ],
             "title": "Status"
           },
@@ -4184,6 +6447,14 @@
             "type": "array",
             "title": "Items"
           },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoOut"
+            },
+            "type": "array",
+            "title": "Photos",
+            "description": "Unduh lewat GET /stock-reports/{id}/photos/{position}."
+          },
           "observed_at": {
             "type": "string",
             "format": "date-time",
@@ -4205,6 +6476,7 @@
         "type": "object",
         "required": [
           "id",
+          "code",
           "store",
           "reporter",
           "source",
@@ -4212,6 +6484,7 @@
           "note",
           "review_note",
           "items",
+          "photos",
           "observed_at",
           "reviewed_at"
         ],
@@ -4225,6 +6498,11 @@
           "total_products": {
             "type": "integer",
             "title": "Total Products"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units",
+            "description": "Jumlah recorded_qty semua produk."
           },
           "low_stock_count": {
             "type": "integer",
@@ -4242,6 +6520,7 @@
         "required": [
           "store",
           "total_products",
+          "total_units",
           "low_stock_count",
           "items"
         ],
@@ -4261,13 +6540,24 @@
           "address": {
             "type": "string",
             "title": "Address"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "address"
+          "address",
+          "route"
         ],
         "title": "StoreOut"
       },
@@ -4289,6 +6579,175 @@
           "name"
         ],
         "title": "StoreRef"
+      },
+      "StoreStockOut": {
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "low_stock_count": {
+            "type": "integer",
+            "title": "Low Stock Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store",
+          "total_units",
+          "low_stock_count"
+        ],
+        "title": "StoreStockOut"
+      },
+      "TaskItemIn": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Qty"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "TaskItemIn"
+      },
+      "TaskItemOut": {
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductRef"
+          },
+          "desired_qty": {
+            "type": "integer",
+            "title": "Desired Qty"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "unmet_qty": {
+            "type": "integer",
+            "title": "Unmet Qty"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null untuk pengambilan retur."
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "desired_qty",
+          "qty",
+          "unmet_qty",
+          "evidence"
+        ],
+        "title": "TaskItemOut"
+      },
+      "TaskPatchIn": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "sales_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Id"
+          },
+          "scheduled_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Start"
+          },
+          "scheduled_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled End"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskItemIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items",
+            "description": "Menggantikan seluruh item tugas."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id"
+        ],
+        "title": "TaskPatchIn"
+      },
+      "TaskProgress": {
+        "properties": {
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "total"
+        ],
+        "title": "TaskProgress"
       },
       "ToolLogOut": {
         "properties": {
@@ -4387,6 +6846,17 @@
               }
             ],
             "description": "Hanya terisi untuk role store."
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rute kerja; hanya terisi untuk role sales."
           }
         },
         "type": "object",
@@ -4396,9 +6866,105 @@
           "email",
           "role",
           "organization",
-          "store"
+          "store",
+          "route"
         ],
         "title": "UserOut"
+      },
+      "VisitIn": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Store Id"
+          },
+          "visited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Visited At"
+          },
+          "result": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Result",
+            "examples": [
+              "Bertemu penanggung jawab toko"
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store_id",
+          "visited_at",
+          "result"
+        ],
+        "title": "VisitIn"
+      },
+      "VisitOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/ReporterOut"
+          },
+          "visited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Visited At"
+          },
+          "result": {
+            "type": "string",
+            "title": "Result"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "sales",
+          "visited_at",
+          "result",
+          "note",
+          "created_at"
+        ],
+        "title": "VisitOut"
       },
       "WarehouseItemOut": {
         "properties": {
@@ -4416,6 +6982,11 @@
           "available": {
             "type": "integer",
             "title": "Available"
+          },
+          "returned": {
+            "type": "integer",
+            "title": "Returned",
+            "description": "Barang retur; tidak dihitung sebagai stok layak kirim."
           }
         },
         "type": "object",
@@ -4423,9 +6994,36 @@
           "product",
           "on_hand",
           "reserved",
-          "available"
+          "available",
+          "returned"
         ],
         "title": "WarehouseItemOut"
+      },
+      "WarehouseStockOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "total_units": {
+            "type": "integer",
+            "title": "Total Units"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "total_units",
+          "items"
+        ],
+        "title": "WarehouseStockOut"
       }
     },
     "securitySchemes": {

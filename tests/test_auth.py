@@ -20,6 +20,8 @@ def test_login_mengembalikan_role(client, fake_gotrue, email, role):
     user = response.json()["user"]
     assert user["role"] == role
     assert (user["store"] is not None) == (role == "store")
+    assert (user["route"] is not None) == (role == "sales")
+    assert user["organization"]["area"] == "Sidoarjo"
 
     token = response.json()["access_token"]
     me = client.get("/me", headers={"Authorization": f"Bearer {token}"})

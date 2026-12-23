@@ -20,9 +20,16 @@ class RefreshIn(Input):
 class OrganizationOut(Output):
     id: uuid.UUID
     name: str
+    area: str
+    warehouse_name: str
 
 
 class StoreRef(Output):
+    id: uuid.UUID
+    name: str
+
+
+class RouteRef(Output):
     id: uuid.UUID
     name: str
 
@@ -34,6 +41,7 @@ class UserOut(Output):
     role: Role = Field(description="Tentukan beranda dari field ini setelah login.")
     organization: OrganizationOut
     store: StoreRef | None = Field(description="Hanya terisi untuk role store.")
+    route: RouteRef | None = Field(description="Rute kerja; hanya terisi untuk role sales.")
 
 
 class SessionOut(Output):

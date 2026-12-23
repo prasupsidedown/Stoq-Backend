@@ -20,6 +20,8 @@ def test_stok_toko_menandai_stok_rendah(client, auth):
     body = client.get(f"/stores/{MELATI}/inventory", headers=auth("toko@stoq.example")).json()
     assert body["store"]["name"] == "Toko Melati"
     assert (body["total_products"], body["low_stock_count"]) == (5, 1)
+    assert body["total_units"] == sum(seed.STOCK[0])
+    assert body["store"]["route"]["name"] == seed.ROUTES[0]
     item = next(item for item in body["items"] if item["product"]["id"] == KRP1)
     assert (item["recorded_qty"], item["reorder_point"], item["target_stock"]) == (4, 5, 20)
     assert item["stock_status"] == "low"

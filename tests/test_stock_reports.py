@@ -79,7 +79,7 @@ def test_observasi_usang_setelah_stok_berubah(send, stock, execute):
 
 def test_laporan_yang_sudah_direview_bukan_observasi_pending(send, stock, execute):
     send(3)
-    execute("update stock_reports set status = 'rejected'")
+    execute("update stock_reports set status = 'revision_requested'")
     assert stock()["latest_observation"] is None
 
 
@@ -113,3 +113,69 @@ def test_visibilitas_laporan_per_role(client, auth, send):
     assert visible(SPV) == visible(TOKO) == {from_store, from_sales}
     assert visible(SALES) == {from_sales}
     assert visible("sales2@stoq.example") == visible("toko2@stoq.example") == set()
+
+
+def test_sales_melaporkan_stok_bawaan(client, auth, send):
+    carried = client.get("/sales/me/inventory", headers=auth(SALES)).json()
+    assert carried["total_units"] == sum(seed.CARRIED[0])
+    body = send(5, email=SALES, store=None).json()
+    assert (body["store"], body["source"]) == (None, "sales")
+    assert body["items"][0]["recorded_qty"] == seed.CARRIED[0][0]
+    assert client.get("/sales/me/inventory", headers=auth(SALES)).json() == carried
+
+    assert fetch(client, auth, SALES) == fetch(client, auth, SPV) == [body]
+    for email in (TOKO, "sales2@stoq.example"):
+        assert fetch(client, auth, email) == []
+
+
+def test_toko_tanpa_store_id_melaporkan_tokonya_sendiri(send):
+    assert send(store=None).json()["store"]["id"] == MELATI
+
+
+JPEG, PNG = b"\xff\xd8\xff" + b"a" * 10, b"\x89PNG\r\n\x1a\n" + b"b" * 10
+
+
+@pytest.fixture
+def photo(client, auth, send):
+    """photo("PUT", isi) untuk mengunggah, photo("GET") untuk mengunduh foto laporan sales."""
+    report = send(email=SALES).json()["id"]
+
+    def call(method, content=None, position=1, email=SALES):
+        url = f"/stock-reports/{report}/photos/{position}"
+        return client.request(method, url, content=content, headers=auth(email))
+
+    return call
+
+
+def test_foto_disimpan_dan_bisa_diganti(client, auth, photo):
+    assert photo("PUT", JPEG).json()["photos"] == [{"position": 1, "content_type": "image/jpeg"}]
+    assert len(photo("PUT", PNG, position=3).json()["photos"]) == 2
+    replaced = photo("PUT", PNG).json()["photos"]
+    assert [p["content_type"] for p in replaced] == ["image/png", "image/png"]
+    for email in (SALES, SPV, TOKO):
+        response = photo("GET", email=email)
+        assert response.content == PNG
+        assert response.headers["content-type"] == "image/png"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_foto_hanya_untuk_yang_berhak(photo):
+    photo("PUT", JPEG)
+    assert photo("PUT", PNG, email=TOKO).status_code == 404
+    for email in ("toko2@stoq.example", "sales2@stoq.example"):
+        assert photo("GET", email=email).status_code == 404
+    assert photo("GET", position=2).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("content", "status"),
+    [(b"", 415), (b"<svg onload=alert(1)>", 415), (JPEG + b"a" * 2 * 1024 * 1024, 413)],
+)
+def test_foto_tidak_valid_ditolak(photo, content, status):
+    assert photo("PUT", content).status_code == status
+
+
+def test_foto_keempat_dan_setelah_ditinjau_ditolak(photo, execute):
+    assert photo("PUT", JPEG, position=4).status_code == 422
+    execute("update stock_reports set status = 'validated'")
+    assert photo("PUT", JPEG).status_code == 409

@@ -25,24 +25,37 @@ ENDPOINTS = [
         {"store_id": ID, "items": [{"product_id": ID, "actual_qty": 0}]},
         {S, L},
     ),
-    ("POST", f"/stock-reports/{ID}/review", {"decision": "approve"}, {V}),
+    ("PUT", f"/stock-reports/{ID}/photos/1", {}, {S, L}),
+    ("GET", f"/stock-reports/{ID}/photos/1", None, {S, L, V}),
+    ("POST", f"/stock-reports/{ID}/review", {"decision": "validate"}, {V}),
+    ("GET", "/returns", None, {S, V}),
+    ("POST", "/returns", {"product_id": ID, "qty": 1, "reason": "unsold"}, {S}),
+    ("GET", "/visits", None, {L, V}),
+    (
+        "POST",
+        "/visits",
+        {"store_id": ID, "visited_at": "2026-12-22T10:30:00+07:00", "result": "x"},
+        {L},
+    ),
+    ("GET", "/activities", None, {L, V}),
+    ("GET", "/sales/me/dashboard", None, {L}),
+    ("GET", "/sales/me/inventory", None, {L}),
     ("GET", "/assignments", None, {S, L, V}),
     ("GET", f"/assignments/{ID}", None, {S, L, V}),
     ("POST", f"/assignments/{ID}/ship", None, {L}),
     ("POST", f"/assignments/{ID}/fail", {"reason": "x"}, {L}),
-    (
-        "POST",
-        f"/assignments/{ID}/receive",
-        {"items": [{"product_id": ID, "received_qty": 1}]},
-        {S},
-    ),
+    ("POST", f"/assignments/{ID}/deliver", {"items": ITEMS}, {L}),
+    ("POST", f"/assignments/{ID}/pickup", {"items": ITEMS}, {L}),
+    ("POST", f"/assignments/{ID}/receive", {"items": ITEMS}, {S}),
     ("POST", f"/assignments/{ID}/review-discrepancy", {"note": "x"}, {V}),
     ("GET", "/supervisor/dashboard", None, {V}),
+    ("GET", "/supervisor/stock", None, {V}),
+    ("GET", "/supervisor/sales", None, {V}),
     ("GET", "/agent/runs", None, {V}),
     ("POST", "/agent/runs", {}, {V}),
     ("GET", "/proposals", None, {V}),
     ("GET", f"/proposals/{ID}", None, {V}),
-    ("PATCH", f"/proposals/{ID}", {"revision": 1, "items": ITEMS}, {V}),
+    ("PATCH", f"/proposals/{ID}", {"revision": 1, "tasks": [{"task_id": ID, "items": ITEMS}]}, {V}),
     ("POST", f"/proposals/{ID}/approve", {"revision": 1}, {V}),
     ("POST", f"/proposals/{ID}/reject", {"revision": 1, "note": "x"}, {V}),
     ("POST", f"/proposals/{ID}/request-revision", {"revision": 1, "note": "x"}, {V}),
@@ -71,6 +84,7 @@ def test_semua_endpoint_tercakup_uji_rbac():
     }
     tested = set()
     for method, path, *_ in ENDPOINTS:
+        path = path.replace("/photos/1", "/photos/{}")
         parts = path.split("/")
         tested.add((method, "/".join("{}" if part == ID else part for part in parts)))
     normalized = {
@@ -95,6 +109,25 @@ def test_field_tambahan_dan_produk_ganda_ditolak(client, auth):
     headers = auth(EMAIL[S]) | {"Idempotency-Key": ID}
     for body in ({"items": ITEMS, "status": "approved"}, {"items": ITEMS * 2}):
         assert client.post("/requests", json=body, headers=headers).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        (f"/stock-reports/{ID}/review", {"decision": "request_revision"}),
+        (f"/stock-reports/{ID}/review", {"decision": "reject", "note": "x"}),
+        (f"/proposals/{ID}/reject", {"revision": 1}),
+    ],
+)
+def test_keputusan_supervisor_wajib_beralasan(client, auth, path, body):
+    assert client.post(path, json=body, headers=auth(EMAIL[V])).status_code == 422
+
+
+@pytest.mark.parametrize("tasks", [[], [{"task_id": ID}], [{"task_id": ID, "sales_id": ID}] * 2])
+def test_edit_rencana_kosong_atau_ganda_ditolak(client, auth, tasks):
+    body = {"revision": 1, "tasks": tasks}
+    response = client.patch(f"/proposals/{ID}", json=body, headers=auth(EMAIL[V]))
+    assert response.status_code == 422
 
 
 def test_openapi_json_mutakhir():

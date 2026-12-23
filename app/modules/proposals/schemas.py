@@ -1,11 +1,12 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from app.core.schemas import Input, Note, Output, PositiveQty
-from app.modules.assignments.schemas import SalesRef
+from app.modules.assignments.schemas import SalesRef, TaskType
+from app.modules.auth.schemas import RouteRef
 from app.modules.stores.schemas import ProductRef, StoreOut
 
 ProposalStatus = Literal[
@@ -30,52 +31,82 @@ class EvidenceOut(Output):
     reorder_point: int
     target_stock: int
     request_need: int
-    warehouse_available: int
+    source_available: int = Field(description="Stok yang bisa diambil dari gudang atau toko asal.")
 
 
-class ProposalItemOut(Output):
+class TaskItemOut(Output):
     product: ProductRef
     desired_qty: int
     qty: int
     unmet_qty: int
-    evidence: EvidenceOut
+    evidence: EvidenceOut | None = Field(description="null untuk pengambilan retur.")
+
+
+class ProposalTaskOut(Output):
+    id: uuid.UUID
+    type: TaskType
+    source_store: StoreOut | None = Field(description="null berarti dari gudang.")
+    destination_store: StoreOut | None = Field(description="null berarti ke gudang.")
+    sales: SalesRef
+    scheduled_start: datetime
+    scheduled_end: datetime
+    total_units: int
+    reason: str | None
+    items: list[TaskItemOut]
+    return_id: uuid.UUID | None
+    assignment_id: uuid.UUID | None = Field(description="Terisi setelah rencana dieksekusi.")
 
 
 class ProposalOut(Output):
     id: uuid.UUID
+    code: str = Field(examples=["AI-022"])
     run_id: uuid.UUID | None
-    store: StoreOut
-    sales: SalesRef | None
+    route: RouteRef
+    plan_date: date
     revision: int
     status: ProposalStatus
-    reason: str | None
-    items: list[ProposalItemOut]
+    tasks: list[ProposalTaskOut]
+    request_ids: list[uuid.UUID] = Field(description="Permintaan toko yang tercakup.")
     decision_note: str | None
     approved_at: datetime | None
-    assignment_id: uuid.UUID | None = Field(description="Terisi setelah status executed.")
     failure_code: str | None
     created_at: datetime
     updated_at: datetime
 
 
-class ProposalItemIn(Input):
+class TaskItemIn(Input):
     product_id: uuid.UUID
     qty: PositiveQty
 
 
-class ProposalPatchIn(Input):
-    revision: Revision
+class TaskPatchIn(Input):
+    task_id: uuid.UUID
     sales_id: uuid.UUID | None = None
-    items: list[ProposalItemIn] | None = Field(
-        default=None, min_length=1, max_length=50, description="Menggantikan seluruh item."
+    scheduled_start: AwareDatetime | None = None
+    scheduled_end: AwareDatetime | None = None
+    items: list[TaskItemIn] | None = Field(
+        default=None, min_length=1, max_length=50, description="Menggantikan seluruh item tugas."
     )
 
     @model_validator(mode="after")
     def has_valid_change(self):
-        if self.sales_id is None and self.items is None:
-            raise ValueError("Isi sales_id atau items.")
+        if not self.model_fields_set - {"task_id"}:
+            raise ValueError("Isi minimal satu perubahan tugas.")
         if self.items and len({i.product_id for i in self.items}) != len(self.items):
             raise ValueError("Produk yang sama hanya boleh muncul sekali.")
+        return self
+
+
+class ProposalPatchIn(Input):
+    revision: Revision
+    tasks: list[TaskPatchIn] = Field(
+        min_length=1, max_length=50, description="Hanya tugas yang diubah."
+    )
+
+    @model_validator(mode="after")
+    def unique_tasks(self):
+        if len({task.task_id for task in self.tasks}) != len(self.tasks):
+            raise ValueError("Tugas yang sama hanya boleh muncul sekali.")
         return self
 
 

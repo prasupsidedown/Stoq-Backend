@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.core.schemas import Output
+from app.modules.auth.schemas import RouteRef
 
 StockStatus = Literal["ok", "low", "empty"]
 
@@ -20,6 +21,7 @@ class StoreOut(Output):
     id: uuid.UUID
     name: str
     address: str
+    route: RouteRef | None
 
 
 class ObservationOut(Output):
@@ -45,6 +47,7 @@ class InventoryItemOut(Output):
 class StoreInventoryOut(Output):
     store: StoreOut
     total_products: int
+    total_units: int = Field(description="Jumlah recorded_qty semua produk.")
     low_stock_count: int
     items: list[InventoryItemOut]
 

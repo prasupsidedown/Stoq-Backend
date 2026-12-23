@@ -7,14 +7,16 @@ from app.modules.agent.schemas import AgentRunOut, RunIn
 router = APIRouter(prefix="/agent/runs", tags=["AI agent"])
 
 
-@router.get("", summary="Aktivitas agent (S10)", **NOT_IMPLEMENTED)
+@router.get(
+    "", summary="Hasil analisis agent, terbaru lebih dulu (Supervisor 05)", **NOT_IMPLEMENTED
+)
 def list_runs(user: SupervisorUser) -> list[AgentRunOut]:
     raise not_implemented()
 
 
 @router.post(
     "",
-    summary="Jalankan analisis manual atau ulangi (S10)",
+    summary="Jalankan analisis manual atau ulangi (Supervisor 05)",
     status_code=202,
     description="Analisis berjalan di latar belakang; pantau lewat GET /agent/runs.",
     **NOT_IMPLEMENTED,

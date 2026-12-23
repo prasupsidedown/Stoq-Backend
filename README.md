@@ -43,8 +43,33 @@ Password semua akun adalah nilai `SEED_PASSWORD` di `.env`. Data seluruhnya sint
 | Endpoint | Status |
 |---|---|
 | `/auth/*`, `/me`, `/health` | Berfungsi |
-| `/stores/*`, `/requests/*`, `GET` dan `POST /stock-reports` | Berfungsi |
-| Review laporan stok, penugasan, dashboard, agent, usulan | Kontrak saja, menjawab `501` |
+| `/stores/*`, `/requests/*`, `/returns`, `/visits`, `/activities` | Berfungsi |
+| `/stock-reports` termasuk foto, `/sales/me/inventory` | Berfungsi |
+| Review laporan stok, penugasan, dashboard sales dan supervisor, agent, rencana AI | Kontrak saja, menjawab `501` |
+
+## Layar dan endpoint
+
+Acuan: desain FigCraft "STOQ DESIGN".
+
+| Layar | Endpoint |
+|---|---|
+| Toko: Beranda, Daftar Stok | `GET /stores/{id}/inventory`, `GET /requests`, `GET /assignments` |
+| Toko: Request Barang | `POST /requests` |
+| Toko: Konfirmasi Stok Sisa | `POST /stock-reports` |
+| Toko: Tracking dan Konfirmasi Penerimaan | `GET /assignments`, `POST /assignments/{id}/receive` |
+| Toko: Retur Barang | `POST /returns` |
+| Toko: Riwayat Transaksi | `GET /requests`, `GET /assignments`, `GET /returns` |
+| Sales 01 Dashboard | `GET /sales/me/dashboard` |
+| Sales 02, 05, 06 Penugasan | `GET /assignments`, `GET /assignments/{id}`, `POST /assignments/{id}/ship` |
+| Sales 03 Laporan Stok | `GET /sales/me/inventory`, `POST /stock-reports`, `PUT /stock-reports/{id}/photos/{1-3}` |
+| Sales 04 Kunjungan Toko | `POST /visits` |
+| Sales 07a, 07b Konfirmasi | `POST /assignments/{id}/deliver`, `POST /assignments/{id}/pickup` |
+| Sales 08 Riwayat Aktivitas | `GET /activities` |
+| Supervisor 01 sampai 03 | `GET /supervisor/dashboard`, `/supervisor/stock`, `/supervisor/sales` |
+| Supervisor 04 Validasi Laporan | `GET /stock-reports`, `POST /stock-reports/{id}/review` |
+| Supervisor 05 AI Agent Recap | `GET /agent/runs` |
+| Supervisor 06, 07 Pengajuan dan Approval | `GET /proposals/{id}`, `POST /proposals/{id}/approve`, `/reject`, `/request-revision` |
+| Supervisor 08 Audit Log | `GET /activities` |
 
 ## Struktur
 
@@ -58,20 +83,27 @@ tests/          test dengan PostgreSQL sungguhan
 
 ## Aturan stok
 
-Model stok mengikuti PRD: gudang ke toko. Sales mengantar barang dan tidak punya saldo stok.
+Stok tercatat di tiga lokasi: gudang, sales (stok bawaan), dan toko. Satu rencana AI mencakup satu
+rute dan berisi beberapa tugas: `delivery` (gudang ke toko), `transfer` (toko ke toko), dan
+`return_pickup` (toko ke gudang).
 
-1. Penugasan dibuat: stok gudang direservasi.
-2. Dikirim: `on_hand` dan `reserved` gudang berkurang.
-3. Diterima: stok toko bertambah sebesar jumlah aktual.
+Aturan untuk tahap penugasan:
+
+1. Rencana disetujui: stok gudang direservasi.
+2. `ship`: barang pindah dari gudang atau toko asal ke stok bawaan sales.
+3. `deliver`: sales mencatat jumlah yang diserahkan; stok belum berubah.
+4. `receive`: jumlah yang diterima pindah dari stok bawaan sales ke stok toko.
+5. `pickup`: retur keluar dari stok toko dan masuk ke `returned_qty` gudang, terpisah dari stok
+   layak kirim.
 
 Setiap mutasi punya satu baris di `stock_movements` dengan `idempotency_key` unik.
 
-Status request dihitung dari usulan aktif dan penugasan, tidak disimpan. Laporan stok hanya menjadi
+Status request dan retur dihitung dari rencana aktif dan penugasan, tidak disimpan. Laporan stok hanya menjadi
 observasi sampai supervisor memvalidasinya.
 
 ## Kirim ulang yang aman
 
-`POST /requests` dan `POST /stock-reports` wajib memakai header `Idempotency-Key` berisi UUID.
+`POST /requests`, `/returns`, `/visits`, dan `/stock-reports` wajib memakai header `Idempotency-Key` berisi UUID.
 Buat satu UUID saat form dibuka dan pakai lagi bila pengiriman diulang karena koneksi putus.
 Key yang sama dengan isi berbeda dijawab `409 IDEMPOTENCY_KEY_REUSED`.
 

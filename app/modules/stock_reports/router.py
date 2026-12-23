@@ -1,11 +1,20 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Path, Response
 
 from app.core.db import Db
-from app.core.schemas import NOT_IMPLEMENTED, READ, WRITE, IdempotencyKey, not_implemented
+from app.core.schemas import (
+    NOT_IMPLEMENTED,
+    READ,
+    WRITE,
+    IdempotencyKey,
+    errors,
+    not_implemented,
+)
 from app.core.security import CurrentUser, StoreOrSales, SupervisorUser
 from app.modules.stock_reports import service
+from app.modules.stock_reports.photos import MAX_BYTES, MEDIA_TYPES, UploadedPhoto
 from app.modules.stock_reports.schemas import (
     ReportStatus,
     ReviewReportIn,
@@ -15,10 +24,15 @@ from app.modules.stock_reports.schemas import (
 
 router = APIRouter(prefix="/stock-reports", tags=["Laporan stok"])
 
+Position = Annotated[int, Path(ge=1, le=3)]
+BINARY = {
+    media_type: {"schema": {"type": "string", "format": "binary"}} for media_type in MEDIA_TYPES
+}
+
 
 @router.get(
     "",
-    summary="Daftar laporan stok, terbaru lebih dulu (S02, S07, S09)",
+    summary="Daftar laporan stok, terbaru lebih dulu",
     description="Toko melihat laporan tokonya, sales melihat laporan buatannya, "
     "supervisor melihat semua.",
     **READ,
@@ -34,7 +48,7 @@ def list_stock_reports(
 
 @router.post(
     "",
-    summary="Kirim laporan stok (S02, S07)",
+    summary="Kirim laporan stok (Toko: Konfirmasi Stok Sisa, Sales 03)",
     status_code=201,
     description="Laporan masuk antrean validasi dan tidak langsung mengubah stok tercatat.",
     **WRITE,
@@ -45,10 +59,37 @@ def create_stock_report(
     return service.create_report(db, user, body, idempotency_key)
 
 
+@router.put(
+    "/{report_id}/photos/{position}",
+    summary="Unggah atau ganti foto lampiran (Sales 03)",
+    description=f"Kirim isi file langsung sebagai body, bukan multipart. Maksimal 3 foto, "
+    f"{MAX_BYTES // 1024 // 1024} MB per foto. Hanya pelapor, dan hanya sebelum ditinjau.",
+    openapi_extra={"requestBody": {"required": True, "content": BINARY}},
+    responses=WRITE["responses"] | errors(413, 415),
+)
+def upload_photo(
+    report_id: uuid.UUID, position: Position, user: StoreOrSales, db: Db, photo: UploadedPhoto
+) -> StockReportOut:
+    return service.save_photo(db, user, report_id, position, photo)
+
+
+@router.get(
+    "/{report_id}/photos/{position}",
+    summary="Unduh foto lampiran (Supervisor 04)",
+    response_class=Response,
+    responses=READ["responses"] | {200: {"content": BINARY}},
+)
+def download_photo(report_id: uuid.UUID, position: Position, user: CurrentUser, db: Db) -> Response:
+    photo = service.get_photo(db, user, report_id, position)
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache"}
+    return Response(photo.content, media_type=photo.content_type, headers=headers)
+
+
 @router.post(
     "/{report_id}/review",
-    summary="Validasi atau tolak laporan (S09)",
-    description="Laporan usang ditolak dengan `409 STALE_VERSION`; minta laporan terbaru.",
+    summary="Validasi atau minta perbaikan (Supervisor 04)",
+    description="Setelah diminta perbaikan, pelapor mengirim laporan baru. Laporan usang dijawab "
+    "`409 STALE_VERSION`.",
     **NOT_IMPLEMENTED,
 )
 def review_stock_report(

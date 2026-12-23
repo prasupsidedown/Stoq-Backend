@@ -11,7 +11,7 @@ from app.modules.requests.schemas import RejectRequestIn, RequestIn, RequestOut,
 router = APIRouter(prefix="/requests", tags=["Request barang"])
 
 
-@router.get("", summary="Daftar request, terbaru lebih dulu (S03, S08)", **READ)
+@router.get("", summary="Daftar request, terbaru lebih dulu (Toko: Daftar Request)", **READ)
 def list_requests(
     user: StoreOrSupervisor,
     db: Db,
@@ -21,7 +21,7 @@ def list_requests(
     return service.list_requests(db, user, store_id, status)
 
 
-@router.post("", summary="Kirim request barang (S03)", status_code=201, **WRITE)
+@router.post("", summary="Kirim request barang (Toko: Request Barang)", status_code=201, **WRITE)
 def create_request(
     body: RequestIn, user: StoreUser, db: Db, idempotency_key: IdempotencyKey
 ) -> RequestOut:

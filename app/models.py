@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import DateTime, FetchedValue, ForeignKey
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -16,6 +17,16 @@ class Organization(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     name: Mapped[str]
+    area: Mapped[str] = mapped_column(server_default=FetchedValue())
+    warehouse_name: Mapped[str] = mapped_column(server_default=FetchedValue())
+
+
+class Route(Base):
+    __tablename__ = "routes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    name: Mapped[str]
 
 
 class Store(Base):
@@ -26,7 +37,10 @@ class Store(Base):
     name: Mapped[str]
     address: Mapped[str]
     store_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    route_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("routes.id"))
     active: Mapped[bool]
+
+    route: Mapped[Route | None] = relationship(lazy="joined")
 
 
 class User(Base):
@@ -37,9 +51,11 @@ class User(Base):
     name: Mapped[str]
     email: Mapped[str]
     role: Mapped[str]
+    route_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("routes.id"))
     active: Mapped[bool]
 
     organization: Mapped[Organization] = relationship(lazy="joined")
+    route: Mapped[Route | None] = relationship()
     store: Mapped[Store | None] = relationship(foreign_keys=Store.store_user_id)
 
 
@@ -74,10 +90,23 @@ class StoreInventory(Base):
     product: Mapped[Product] = relationship()
 
 
+class SalesInventory(Base):
+    __tablename__ = "sales_inventory"
+
+    sales_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    recorded_qty: Mapped[int]
+    version: Mapped[int]
+    updated_at: Mapped[datetime]
+
+    product: Mapped[Product] = relationship()
+
+
 class StockRequest(Base):
     __tablename__ = "requests"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
     store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None]
@@ -89,6 +118,10 @@ class StockRequest(Base):
 
     store: Mapped[Store] = relationship()
     items: Mapped[list["StockRequestItem"]] = relationship()
+
+    @property
+    def code(self) -> str:
+        return f"REQ-{self.number:03d}"
 
 
 class StockRequestItem(Base):
@@ -106,7 +139,9 @@ class StockReport(Base):
     __tablename__ = "stock_reports"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"))
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    # Kosong berarti laporan stok bawaan milik reporter.
+    store_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stores.id"))
     reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     source: Mapped[str]
     status: Mapped[str]
@@ -117,9 +152,14 @@ class StockReport(Base):
     reviewed_at: Mapped[datetime | None]
     review_note: Mapped[str | None]
 
-    store: Mapped[Store] = relationship()
+    store: Mapped[Store | None] = relationship()
     reporter: Mapped[User] = relationship(foreign_keys=reporter_id)
     items: Mapped[list["StockReportItem"]] = relationship()
+    photos: Mapped[list["StockReportPhoto"]] = relationship(order_by="StockReportPhoto.position")
+
+    @property
+    def code(self) -> str:
+        return f"LPR-{self.number:03d}"
 
 
 class StockReportItem(Base):
@@ -136,3 +176,75 @@ class StockReportItem(Base):
     @property
     def difference(self) -> int:
         return self.actual_qty - self.recorded_qty
+
+
+class StockReportPhoto(Base):
+    __tablename__ = "stock_report_photos"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    report_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stock_reports.id"))
+    position: Mapped[int]
+    content_type: Mapped[str]
+    # deferred: isi foto hanya dibaca oleh endpoint unduh, bukan setiap daftar laporan.
+    content: Mapped[bytes] = mapped_column(deferred=True)
+
+
+class StoreVisit(Base):
+    __tablename__ = "store_visits"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"))
+    sales_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    visited_at: Mapped[datetime]
+    result: Mapped[str]
+    note: Mapped[str | None]
+    idempotency_key: Mapped[uuid.UUID]
+    created_at: Mapped[datetime]
+
+    store: Mapped[Store] = relationship()
+    sales: Mapped[User] = relationship()
+
+
+class StockReturn(Base):
+    __tablename__ = "returns"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    store_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stores.id"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    # Pengiriman asal barang; kunci asing ke assignments hanya ada di migrasi.
+    assignment_id: Mapped[uuid.UUID | None]
+    qty: Mapped[int]
+    reason: Mapped[str]
+    reason_note: Mapped[str | None]
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    idempotency_key: Mapped[uuid.UUID]
+    created_at: Mapped[datetime]
+
+    store: Mapped[Store] = relationship()
+    product: Mapped[Product] = relationship()
+
+    @property
+    def code(self) -> str:
+        return f"RET-{self.number:03d}"
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    entity_type: Mapped[str]
+    entity_id: Mapped[uuid.UUID]
+    event_type: Mapped[str]
+    code: Mapped[str | None]
+    title: Mapped[str]
+    description: Mapped[str]
+    actor_type: Mapped[str]
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Sales yang terkait kejadian ini walau bukan pelakunya, misalnya penerima tugas.
+    sales_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    details: Mapped[dict] = mapped_column(JSONB, server_default=FetchedValue())
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+    actor: Mapped[User | None] = relationship(foreign_keys=actor_id)

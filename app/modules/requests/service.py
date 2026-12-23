@@ -7,7 +7,8 @@ from sqlalchemy import Select, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.core.errors import AppError, not_found
+from app.core.audit import log_event
+from app.core.errors import AppError, idempotency_key_reused, not_found
 from app.models import StockRequest, StockRequestItem, Store, User
 from app.modules.auth.schemas import StoreRef
 from app.modules.requests.schemas import RequestIn, RequestItemOut, RequestOut, RequestStatus
@@ -44,14 +45,11 @@ ALLOCATIONS = text("""
     ) t where request_item_id = any(:items)
 """)
 
-# Kontrak dengan modul agent: snapshot revisi menyimpan "request_ids" yang direncanakan.
 PLANNED = text("""
-    select distinct ref::uuid
+    select pr.request_id
     from proposals p
-    join proposal_revisions pr on pr.proposal_id = p.id and pr.revision = p.revision
-    cross join lateral jsonb_array_elements_text(
-      coalesce(pr.snapshot -> 'request_ids', '[]')) as ref
-    where p.store_id = any(:stores)
+    join proposal_requests pr on pr.proposal_id = p.id and pr.revision = p.revision
+    where pr.request_id = any(:requests)
       and p.status in ('pending_approval', 'approved', 'needs_revision')
 """)
 
@@ -62,7 +60,8 @@ def derive_status(rejected: bool, planned: bool, assignment_statuses: set[str]) 
         return "rejected"
     if "assigned" in assignment_statuses:
         return "approved"
-    if "shipped" in assignment_statuses:
+    # arrived: sudah tiba, tetapi toko belum mengonfirmasi penerimaan.
+    if assignment_statuses & {"shipped", "arrived"}:
         return "shipped"
     if assignment_statuses:
         return "received"
@@ -76,8 +75,7 @@ def build_requests(db: Session, requests: Sequence[StockRequest]) -> list[Reques
     allocations: dict[uuid.UUID, list[Allocation]] = defaultdict(list)
     for item_id, allocated, status, received in db.execute(ALLOCATIONS, {"items": item_ids}):
         allocations[item_id].append(Allocation(allocated, received, status))
-    store_ids = list({request.store_id for request in requests})
-    planned = set(db.scalars(PLANNED, {"stores": store_ids}))
+    planned = set(db.scalars(PLANNED, {"requests": [request.id for request in requests]}))
 
     result = []
     for request in requests:
@@ -95,6 +93,7 @@ def build_requests(db: Session, requests: Sequence[StockRequest]) -> list[Reques
         result.append(
             RequestOut(
                 id=request.id,
+                code=request.code,
                 store=StoreRef.model_validate(request.store),
                 status=derive_status(
                     request.rejected_at is not None, request.id in planned, statuses
@@ -158,8 +157,15 @@ def create_request(db: Session, user: User, body: RequestIn, key: uuid.UUID) -> 
     ).one()
     stored = {item.product_id: item.requested_qty for item in request.items}
     if stored != wanted or request.note != body.note:
-        raise AppError(
-            409, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key sudah dipakai untuk isi yang berbeda."
+        raise idempotency_key_reused()
+    if request_id:
+        log_event(
+            db,
+            user,
+            request,
+            "submitted",
+            title="Permintaan barang",
+            description=f"{store.name} · {sum(wanted.values())} unit",
         )
     return build_requests(db, [request])[0]
 
@@ -185,14 +191,13 @@ def reject_request(db: Session, user: User, request_id: uuid.UUID, reason: str) 
     request.rejected_by = user.id
     request.rejected_at = func.now()
     request.rejection_reason = reason
-    db.execute(
-        text("""
-            insert into audit_logs (organization_id, entity_type, entity_id, event_type,
-                                    actor_type, actor_id, details)
-            values (:org, 'request', :id, 'rejected', 'user', :actor,
-                    jsonb_build_object('reason', cast(:reason as text)))
-        """),
-        {"org": user.organization_id, "id": request_id, "actor": user.id, "reason": reason},
+    log_event(
+        db,
+        user,
+        request,
+        "rejected",
+        title="Permintaan ditolak",
+        description=f"{request.store.name} · {reason}",
     )
     db.flush()
     return build_requests(db, [request])[0]

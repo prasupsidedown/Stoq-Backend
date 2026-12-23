@@ -36,6 +36,7 @@ class RequestItemOut(Output):
 
 class RequestOut(Output):
     id: uuid.UUID
+    code: str = Field(examples=["REQ-012"])
     store: StoreRef
     status: RequestStatus
     is_partial: bool = Field(description="true bila baru sebagian jumlah yang teralokasi.")

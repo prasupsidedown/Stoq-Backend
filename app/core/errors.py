@@ -35,6 +35,12 @@ def forbidden(message: str = "Anda tidak punya akses untuk tindakan ini.") -> Ap
     return AppError(403, "FORBIDDEN", message)
 
 
+def idempotency_key_reused() -> AppError:
+    return AppError(
+        409, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key sudah dipakai untuk isi yang berbeda."
+    )
+
+
 def not_found(message: str = "Data tidak ditemukan.") -> AppError:
     # Dipakai juga untuk data milik pihak lain, supaya keberadaannya tidak bocor.
     return AppError(404, "NOT_FOUND", message)

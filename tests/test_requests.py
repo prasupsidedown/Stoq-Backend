@@ -1,3 +1,4 @@
+import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -34,6 +35,7 @@ def test_request_multi_item_tersimpan(client, auth, send):
     assert response.status_code == 201
     body = response.json()
     assert body["status"] == "submitted"
+    assert re.fullmatch(r"REQ-\d{3,}", body["code"])
     assert body["is_partial"] is False
     assert body["note"] == "Untuk akhir pekan"
     assert {i["product"]["id"]: i["requested_qty"] for i in body["items"]} == {KRP1: 10, SMB1: 3}
@@ -97,18 +99,9 @@ def test_request_toko_lain_tidak_terlihat(client, auth, send):
     assert fetch(client, auth, SPV, store_id=KENANGA) == []
 
 
-def test_status_mengikuti_kejadian_backend(client, auth, send, execute, make_assignment):
+def test_status_mengikuti_kejadian_backend(client, auth, send, execute, make_task, make_assignment):
     request = send([(KRP1, 10)]).json()
-    proposal = execute(
-        "insert into proposals (store_id) values (:store) returning id", store=MELATI
-    )
-    execute(
-        """insert into proposal_revisions (proposal_id, revision, created_by_type, snapshot)
-           values (:id, 1, 'agent',
-                   jsonb_build_object('request_ids', jsonb_build_array(cast(:req as text))))""",
-        id=proposal,
-        req=request["id"],
-    )
+    make_task(request_id=request["id"])
 
     def current():
         row = fetch(client, auth)[0]
@@ -116,13 +109,17 @@ def test_status_mengikuti_kejadian_backend(client, auth, send, execute, make_ass
         return row["status"], row["is_partial"], item["allocated_qty"], item["received_qty"]
 
     assert current() == ("planned", False, 0, 0)
-    execute("delete from proposals where id = :id", id=proposal)
+    execute("update proposals set revision = 2")
+    assert current() == ("submitted", False, 0, 0)
+    execute("delete from proposals")
     assert current() == ("submitted", False, 0, 0)
 
     assignment = make_assignment(status="assigned", qty=6, request_id=request["id"])
     assert current() == ("approved", True, 6, 0)
     execute("update assignment_items set shipped_qty = planned_qty")
     execute("update assignments set status = 'shipped' where id = :id", id=assignment)
+    assert current() == ("shipped", True, 6, 0)
+    execute("update assignments set status = 'arrived' where id = :id", id=assignment)
     assert current() == ("shipped", True, 6, 0)
     execute("update assignment_items set received_qty = 5")
     execute(
