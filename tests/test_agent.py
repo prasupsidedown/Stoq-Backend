@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.core.config import get_settings
-from app.modules.agent.rules import Need, allocate, plan_transfers
+from app.modules.agent.rules import Need, allocate, explain, plan_transfers
 from scripts import seed
 from tests.fakes import CREATE
 
@@ -48,6 +48,31 @@ def need(store=STORE_A, **values):
 )
 def test_jumlah_kebutuhan(values, expected):
     assert need(**values).desired_qty == expected
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({}, "Stok 4, target 20, jadi perlu 16."),
+        (
+            {"request_need": 10},
+            "Stok 4, target 20, jadi perlu 16. Permintaan toko 10 sudah termasuk.",
+        ),
+        ({"request_need": 30}, "Toko meminta 30. Stok 4, target 20."),
+        ({"recorded_qty": 6, "request_need": 3}, "Toko meminta 3. Stok 6, target 20."),
+        (
+            {"recorded_qty": 9, "observed_qty": 4},
+            "Stok 4 menurut laporan yang belum divalidasi, target 20, jadi perlu 16.",
+        ),
+        (
+            {"recorded_qty": 6, "outgoing_qty": 5, "incoming_qty": 2},
+            "Stok 6, 5 akan dipindah ke toko lain, 2 sedang menuju toko, target 20, jadi perlu 17.",
+        ),
+        ({"recorded_qty": 9}, "Stok 9, batas minimum 5, jadi belum perlu diisi."),
+    ],
+)
+def test_penjelasan_kebutuhan(values, expected):
+    assert explain(need(**values)) == expected
 
 
 def test_t12_stok_terbatas_dibagi_menurut_prioritas():
@@ -98,6 +123,30 @@ def test_agent_menyimpan_rencana_dari_tool(llm, run, proposals, execute):
     assert {f["type"] for f in result["findings"]} == {"low_stock"}
     assert execute("select count(*) from assignments") == 0
     assert execute("select sum(reserved) from warehouse_inventory") == 0
+
+
+def test_alasan_tugas_berisi_beberapa_barang(client, auth, llm, run, proposals, execute):
+    items = [
+        {"product_id": KRP1, "qty": 10},
+        {"product_id": str(seed.stable_id("product", "SMB-01")), "qty": 3},
+    ]
+    key = {"Idempotency-Key": str(uuid.uuid4())}
+    client.post("/requests", json={"items": items}, headers=auth(TOKO) | key)
+    execute("update warehouse_inventory set on_hand = 6 where product_id = :p", p=KRP1)
+    reasons = [{"task": "T2", "reason": "Alasan satu."}, {"task": "T2", "reason": "Alasan dua."}]
+    llm(
+        ("calculate_restock", {}),
+        ("create_restock_proposal", {"summary": "Isi ulang", "reasons": reasons}),
+    )
+    tasks = run()["tools"][0]["result_summary"]["items"]
+    assert tasks[0]["why"] == "Stok 0, target 10, jadi perlu 10."
+    for text in (
+        "Keripik Singkong Original: Stok 4, target 20, jadi perlu 16. "
+        "Permintaan toko 10 sudah termasuk. Masih kurang 10.",
+        "Sambal Bawang 150 g: Toko meminta 3. Stok 9, target 12.",
+    ):
+        assert text in tasks[1]["why"]
+    assert proposals()[0]["tasks"][1]["reason"] == "Alasan satu. Alasan dua."
 
 
 def test_llm_tidak_punya_tool_approval(llm, run):
