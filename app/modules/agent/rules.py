@@ -59,6 +59,26 @@ class Need:
         return level, self.oldest_request or LAST, str(self.store_id), str(self.product_id)
 
 
+def explain(need: Need) -> str:
+    """Asal jumlah kebutuhan dalam kalimat siap pakai, supaya LLM tidak merangkai angka sendiri."""
+    stock = f"Stok {need.stock_basis}"
+    if need.observed_qty is not None:
+        stock += " menurut laporan yang belum divalidasi"
+    if need.outgoing_qty:
+        stock += f", {need.outgoing_qty} akan dipindah ke toko lain"
+    if need.incoming_qty:
+        stock += f", {need.incoming_qty} sedang menuju toko"
+
+    if need.desired_qty > need.request_need:
+        text = f"{stock}, target {need.target_stock}, jadi perlu {need.desired_qty}."
+        if need.request_need:
+            text += f" Permintaan toko {need.request_need} sudah termasuk."
+        return text
+    if need.request_need:
+        return f"Toko meminta {need.request_need}. {stock}, target {need.target_stock}."
+    return f"{stock}, batas minimum {need.reorder_point}, jadi belum perlu diisi."
+
+
 def allocate(needs: Collection[Need], available: Mapping[uuid.UUID, int]) -> dict[Key, int]:
     """Bagi stok gudang menurut prioritas tanpa pernah melebihi yang tersedia."""
     budget = {product: max(0, qty) for product, qty in available.items()}

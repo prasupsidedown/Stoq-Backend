@@ -18,13 +18,14 @@ Aturan:
 - Bila provisional bernilai true, sebutkan bahwa stoknya berdasarkan laporan yang belum divalidasi.
 - Bila still_missing lebih dari 0, sebutkan kekurangannya.
 - Rencana hanya usulan. Jangan menyebut barang sudah dikirim atau tugas sudah dibuat.
-- Tulis summary dan reason dalam bahasa Indonesia, masing-masing maksimal 2 kalimat pendek.
+- Tulis summary dan reason dalam bahasa Indonesia yang singkat. Summary maksimal 2 kalimat pendek.
 - Panggil beberapa tool sekaligus bila tidak saling bergantung."""
 
 PLAN = (
     """Kamu agent perencana distribusi barang konsinyasi untuk satu rute.
 Periksa stok toko, permintaan, stok gudang, dan sales lewat tool, lalu panggil calculate_restock.
 Bila ada tugas, simpan dengan create_restock_proposal dan beri alasan untuk setiap tugas.
+Untuk reason, salin why dari tugas itu apa adanya.
 Bila tidak ada tugas, jangan simpan apa pun dan jelaskan kendalanya."""
     + RULES
 )

@@ -20,11 +20,13 @@ from app.core.db import get_engine
 from app.core.errors import AppError
 from app.models import Proposal, ToolLog
 from app.modules.agent.planner import WIB, State, TaskDraft, build_plan, load_state
+from app.modules.agent.rules import explain
 from app.modules.proposals import service as proposals
 
 # Skema tool sengaja longgar: provider menolak seluruh jawaban LLM bila satu argumen tidak cocok.
 # Isinya divalidasi di sini supaya LLM menerima pesan error dan bisa memperbaikinya.
 MAX_TEXT = 500
+MAX_REASON = 1000  # satu tugas bisa berisi beberapa barang
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 When = Annotated[str | None, Field(description="Format YYYY-MM-DD HH:MM, waktu WIB.")]
 
@@ -68,7 +70,7 @@ def _describe(state: State, tasks: list[TaskDraft]) -> list[dict]:
     remaining = {key: need.desired_qty for key, need in state.needs.items()}
     result = []
     for number, task in enumerate(tasks, start=1):
-        items = []
+        items, why = [], []
         for product_id, qty in task.items.items():
             product = state.products[product_id]
             item = {"sku": product.sku, "name": product.name, "qty": qty}
@@ -81,6 +83,12 @@ def _describe(state: State, tasks: list[TaskDraft]) -> list[dict]:
                     "still_missing": max(0, remaining[key]),
                     "provisional": need.observed_qty is not None,
                 }
+                text = explain(need)
+                if item["still_missing"]:
+                    text += f" Masih kurang {item['still_missing']}."
+            else:
+                text = f"Retur {qty} siap dijemput."
+            why.append(f"{product.name}: {text}" if len(task.items) > 1 else text)
             items.append(item)
         stores = {id_: state.stores[id_].name for id_ in task.store_ids}
         result.append(
@@ -93,6 +101,7 @@ def _describe(state: State, tasks: list[TaskDraft]) -> list[dict]:
                 "start": task.scheduled_start.astimezone(WIB).strftime(TIME_FORMAT),
                 "end": task.scheduled_end.astimezone(WIB).strftime(TIME_FORMAT),
                 "items": items,
+                "why": " ".join(why),
             }
         )
     return result
@@ -120,7 +129,7 @@ def _apply(state: State, tasks: list[TaskDraft], changes: list[TaskChange]) -> l
     removed = set()
     for change in changes:
         task = _find(tasks, change.task)
-        task.reason = change.reason[:MAX_TEXT]
+        task.reason = change.reason[:MAX_REASON]
         if change.remove:
             removed.add(id(task))
         if change.items and task.type == "return_pickup":
@@ -262,7 +271,9 @@ def make_tools(ctx: Context) -> list[BaseTool]:
         def write(db, state):
             tasks = fresh_plan(db, state)
             for item in reasons:
-                _find(tasks, item.task).reason = item.reason[:MAX_TEXT]
+                # LLM kadang mengirim satu alasan per barang; gabungkan supaya tidak tertimpa.
+                task = _find(tasks, item.task)
+                task.reason = " ".join(filter(None, (task.reason, item.reason)))[:MAX_REASON]
             proposal = proposals.create_proposal(
                 db, ctx.organization_id, ctx.route_id, ctx.run_id, tasks, summary[:MAX_TEXT]
             )
