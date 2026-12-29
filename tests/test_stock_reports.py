@@ -179,3 +179,59 @@ def test_foto_keempat_dan_setelah_ditinjau_ditolak(photo, execute):
     assert photo("PUT", JPEG, position=4).status_code == 422
     execute("update stock_reports set status = 'validated'")
     assert photo("PUT", JPEG).status_code == 409
+
+
+@pytest.fixture
+def review(client, auth):
+    def post(report, decision="validate", **body):
+        url = f"/stock-reports/{report['id']}/review"
+        return client.post(url, json={"decision": decision} | body, headers=auth(SPV))
+
+    return post
+
+
+def test_t09_validasi_mengubah_stok_tepat_sekali(send, stock, review, execute):
+    report = send(2).json()
+    with ThreadPoolExecutor(6) as pool:
+        responses = list(pool.map(lambda _: review(report), range(6)))
+    assert {r.status_code for r in responses} == {200}
+    body = responses[0].json()
+    assert (body["status"], body["reviewed_at"] is None) == ("validated", False)
+    assert (stock()["recorded_qty"], stock()["latest_observation"]) == (2, None)
+    ledger = "select sum(on_hand_delta) from stock_movements where event_type = 'report_validated'"
+    assert execute(ledger) == -2
+    assert execute("select count(*) from audit_logs where event_type = 'validated'") == 1
+    changed = review(report, "request_revision", note="Salah")
+    assert changed.json()["error"]["code"] == "REPORT_ALREADY_REVIEWED"
+
+
+def test_t09_minta_perbaikan_tidak_mengubah_stok(client, auth, send, stock, review):
+    report = send(2, email=SALES).json()
+    body = review(report, "request_revision", note="Foto buram").json()
+    assert (body["status"], body["review_note"]) == ("revision_requested", "Foto buram")
+    assert stock()["recorded_qty"] == 4
+    assert review(report, "request_revision", note="Foto buram").json() == body
+    # Pelapor melihatnya di Riwayat Aktivitas.
+    [latest, _] = client.get("/activities", headers=auth(SALES)).json()
+    assert latest["title"] == "Perbaikan laporan diminta"
+
+
+def test_t10_laporan_usang_diblokir(client, auth, send, stock, review):
+    first, second = send(2).json(), send(3).json()
+    assert review(second).status_code == 200
+    stale = review(first)
+    assert (stale.status_code, stale.json()["error"]["code"]) == (409, "STALE_VERSION")
+    assert stock()["recorded_qty"] == 3
+    # Tetap di antrean, jadi supervisor bisa meminta hitung ulang.
+    assert [r["id"] for r in fetch(client, auth, SPV, status="pending")] == [first["id"]]
+    assert review(first, "request_revision", note="Hitung ulang").status_code == 200
+
+
+def test_validasi_stok_bawaan_sales(client, auth, send, review):
+    review(send(5, email=SALES, store=None).json())
+    carried = client.get("/sales/me/inventory", headers=auth(SALES)).json()
+    assert carried["total_units"] == sum(seed.CARRIED[0]) - 1
+
+
+def test_review_laporan_tidak_dikenal(review):
+    assert review({"id": uuid.uuid4()}).status_code == 404

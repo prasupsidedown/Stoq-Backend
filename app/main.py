@@ -24,7 +24,6 @@ Backend STOQ, aplikasi manajemen konsinyasi.
 - Kirim `Authorization: Bearer <access_token>` di semua endpoint selain login, refresh, dan health.
 - Semua error berbentuk `{"error": {"code", "message", "details"}}`. Logika aplikasi memakai `code`.
 - Waktu memakai ISO 8601 UTC. Jumlah barang selalu bilangan bulat.
-- Endpoint yang menjawab `501 NOT_IMPLEMENTED` baru berupa kontrak.
 """
 
 app = FastAPI(title="STOQ API", version="0.1.0", description=DESCRIPTION)
