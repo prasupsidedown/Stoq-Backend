@@ -1,12 +1,13 @@
 import uuid
 from collections.abc import Collection, Mapping
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload, selectinload, undefer
 
 from app.core.audit import log_event
 from app.core.errors import AppError, idempotency_key_reused, not_found
+from app.core.stock import move_stock
 from app.models import (
     SalesInventory,
     StockReport,
@@ -18,7 +19,12 @@ from app.models import (
 )
 from app.modules.sales.service import get_carried_stock
 from app.modules.stock_reports.photos import Photo
-from app.modules.stock_reports.schemas import ReportStatus, StockReportIn, StockReportOut
+from app.modules.stock_reports.schemas import (
+    ReportStatus,
+    ReviewReportIn,
+    StockReportIn,
+    StockReportOut,
+)
 from app.modules.stores.service import (
     accessible_stores,
     get_own_store,
@@ -158,3 +164,85 @@ def get_photo(db: Session, user: User, report_id: uuid.UUID, position: int) -> S
     if photo is None:
         raise not_found("Foto tidak ditemukan.")
     return photo
+
+
+def review_report(
+    db: Session, user: User, report_id: uuid.UUID, body: ReviewReportIn
+) -> StockReportOut:
+    """Validasi mengganti stok tercatat dengan hasil hitung; permintaan perbaikan tidak."""
+    # Kunci laporan lebih dulu, supaya dua supervisor tidak memvalidasi laporan yang sama.
+    db.execute(select(StockReport.id).where(StockReport.id == report_id).with_for_update())
+    report = db.scalar(
+        _visible(user).where(StockReport.id == report_id).execution_options(populate_existing=True)
+    )
+    if report is None:
+        raise not_found("Laporan tidak ditemukan.")
+    status = "validated" if body.decision == "validate" else "revision_requested"
+    if report.status != "pending":
+        if (report.status, report.review_note) == (status, body.note):
+            return StockReportOut.model_validate(report)
+        raise AppError(409, "REPORT_ALREADY_REVIEWED", "Laporan ini sudah ditinjau supervisor.")
+
+    where = report.store.name if report.store else f"Stok bawaan {report.reporter.name}"
+    if status == "validated":
+        _apply_count(db, user, report)
+        title, text = "Laporan divalidasi", f"{where} · {len(report.items)} produk"
+    else:
+        title, text = "Perbaikan laporan diminta", f"{where} · {body.note}"
+    report.status = status
+    report.reviewed_by = user.id
+    report.reviewed_at = func.now()
+    report.review_note = body.note
+    db.flush()
+    db.refresh(report, ["reviewed_at"])
+    log_event(
+        db,
+        user,
+        report,
+        status,
+        title=title,
+        description=text,
+        sales_id=report.reporter_id if report.source == "sales" else None,
+    )
+    return StockReportOut.model_validate(report)
+
+
+def _apply_count(db: Session, user: User, report: StockReport) -> None:
+    if report.store_id:
+        table, owner = StoreInventory, StoreInventory.store_id == report.store_id
+        place = {"store_id": report.store_id}
+    else:
+        table, owner = SalesInventory, SalesInventory.sales_id == report.reporter_id
+        place = {"sales_id": report.reporter_id}
+    items = {item.product_id: item for item in report.items}
+    rows = db.scalars(
+        select(table)
+        .where(owner, table.product_id.in_(items))
+        .order_by(table.product_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    stock = {row.product_id: row for row in rows}
+    stale = [
+        item.product.name
+        for id_, item in items.items()
+        if id_ not in stock or stock[id_].version != item.base_inventory_version
+    ]
+    if stale:
+        raise AppError(
+            409,
+            "STALE_VERSION",
+            "Stok sudah berubah sejak laporan ini dibuat. Minta pelapor menghitung ulang.",
+            {"products": sorted(stale)},
+        )
+    for id_, row in stock.items():
+        # Selisih nol tetap dicatat: versinya naik, jadi laporan lama lain ikut dianggap usang.
+        move_stock(
+            db,
+            user,
+            "report_validated",
+            id_,
+            on_hand=items[id_].actual_qty - row.recorded_qty,
+            report_id=report.id,
+            **place,
+        )

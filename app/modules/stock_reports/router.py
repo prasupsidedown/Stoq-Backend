@@ -4,14 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Path, Response
 
 from app.core.db import Db
-from app.core.schemas import (
-    NOT_IMPLEMENTED,
-    READ,
-    WRITE,
-    IdempotencyKey,
-    errors,
-    not_implemented,
-)
+from app.core.schemas import READ, WRITE, IdempotencyKey, errors
 from app.core.security import CurrentUser, StoreOrSales, SupervisorUser
 from app.modules.agent import service as agent
 from app.modules.stock_reports import service
@@ -96,11 +89,12 @@ def download_photo(report_id: uuid.UUID, position: Position, user: CurrentUser, 
 @router.post(
     "/{report_id}/review",
     summary="Validasi atau minta perbaikan (Supervisor 04)",
-    description="Setelah diminta perbaikan, pelapor mengirim laporan baru. Laporan usang dijawab "
-    "`409 STALE_VERSION`.",
-    **NOT_IMPLEMENTED,
+    description="Validasi mengganti stok tercatat dengan hasil hitung. Setelah diminta "
+    "perbaikan, pelapor mengirim laporan baru. Laporan yang dibuat sebelum mutasi stok "
+    "terakhir dijawab `409 STALE_VERSION`.",
+    **WRITE,
 )
 def review_stock_report(
-    report_id: uuid.UUID, body: ReviewReportIn, user: SupervisorUser
+    report_id: uuid.UUID, body: ReviewReportIn, user: SupervisorUser, db: Db
 ) -> StockReportOut:
-    raise not_implemented()
+    return service.review_report(db, user, report_id, body)

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "STOQ API",
-    "description": "\nBackend STOQ, aplikasi manajemen konsinyasi.\n\n- Kirim `Authorization: Bearer <access_token>` di semua endpoint selain login, refresh, dan health.\n- Semua error berbentuk `{\"error\": {\"code\", \"message\", \"details\"}}`. Logika aplikasi memakai `code`.\n- Waktu memakai ISO 8601 UTC. Jumlah barang selalu bilangan bulat.\n- Endpoint yang menjawab `501 NOT_IMPLEMENTED` baru berupa kontrak.\n",
+    "description": "\nBackend STOQ, aplikasi manajemen konsinyasi.\n\n- Kirim `Authorization: Bearer <access_token>` di semua endpoint selain login, refresh, dan health.\n- Semua error berbentuk `{\"error\": {\"code\", \"message\", \"details\"}}`. Logika aplikasi memakai `code`.\n- Waktu memakai ISO 8601 UTC. Jumlah barang selalu bilangan bulat.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -55,7 +55,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -136,7 +136,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -327,7 +327,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -417,7 +417,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -499,7 +499,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -612,7 +612,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -710,7 +710,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -809,7 +809,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -920,7 +920,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -1019,7 +1019,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1130,7 +1130,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -1229,7 +1229,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1329,7 +1329,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "413": {
             "content": {
@@ -1339,7 +1339,7 @@
                 }
               }
             },
-            "description": "Request Entity Too Large"
+            "description": "Content Too Large"
           },
           "415": {
             "content": {
@@ -1472,7 +1472,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1483,7 +1483,7 @@
           "Laporan stok"
         ],
         "summary": "Validasi atau minta perbaikan (Supervisor 04)",
-        "description": "Setelah diminta perbaikan, pelapor mengirim laporan baru. Laporan usang dijawab `409 STALE_VERSION`.",
+        "description": "Validasi mengganti stok tercatat dengan hasil hitung. Setelah diminta perbaikan, pelapor mengirim laporan baru. Laporan yang dibuat sebelum mutasi stok terakhir dijawab `409 STALE_VERSION`.",
         "operationId": "review_stock_report_stock_reports__report_id__review_post",
         "security": [
           {
@@ -1571,17 +1571,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1634,28 +1624,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -1721,7 +1691,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -1823,7 +1793,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -1921,7 +1891,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2049,16 +2019,6 @@
             },
             "description": "Not Found"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -2067,17 +2027,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2147,16 +2097,6 @@
             },
             "description": "Not Found"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -2165,17 +2105,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2264,17 +2194,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2373,17 +2293,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2482,17 +2392,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2503,7 +2403,7 @@
           "Penugasan & pengiriman"
         ],
         "summary": "Laporkan tugas gagal",
-        "description": "Agent menyusun rencana lanjutan yang tetap butuh persetujuan supervisor.",
+        "description": "Untuk tugas yang belum diserahkan. Reservasi gudang dilepas; barang yang sudah diantar tetap tercatat dibawa sales. Agent menyusun rencana lanjutan di latar belakang yang tetap butuh persetujuan supervisor.",
         "operationId": "fail_assignment_assignments__assignment_id__fail_post",
         "security": [
           {
@@ -2591,17 +2491,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2612,7 +2502,7 @@
           "Penugasan & pengiriman"
         ],
         "summary": "Konfirmasi penerimaan oleh toko tujuan (Toko: Konfirmasi Penerimaan)",
-        "description": "Stok toko bertambah sebesar jumlah yang diterima.",
+        "description": "Setelah sales mencatat penyerahan. Stok toko bertambah sebesar jumlah yang diterima; kekurangannya tetap tercatat dibawa sales dan ditinjau supervisor.",
         "operationId": "receive_assignment_assignments__assignment_id__receive_post",
         "security": [
           {
@@ -2700,17 +2590,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2809,17 +2689,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Implemented"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2946,7 +2816,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2999,28 +2869,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -3085,28 +2935,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -3171,28 +3001,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Unprocessable Entity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -3262,7 +3072,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -3347,7 +3157,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -3456,7 +3266,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3534,7 +3344,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -3631,7 +3441,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3730,7 +3540,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3829,7 +3639,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3928,7 +3738,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }

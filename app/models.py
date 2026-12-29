@@ -102,6 +102,19 @@ class SalesInventory(Base):
     product: Mapped[Product] = relationship()
 
 
+class WarehouseInventory(Base):
+    __tablename__ = "warehouse_inventory"
+
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    on_hand: Mapped[int]
+    reserved: Mapped[int]
+    returned_qty: Mapped[int]
+    version: Mapped[int]
+    updated_at: Mapped[datetime]
+
+    product: Mapped[Product] = relationship()
+
+
 class StockRequest(Base):
     __tablename__ = "requests"
 
@@ -338,6 +351,7 @@ class ProposalTask(Base):
     scheduled_end: Mapped[datetime]
     reason: Mapped[str | None]
 
+    proposal: Mapped[Proposal] = relationship()
     sales: Mapped[User] = relationship()
     source_store: Mapped[Store | None] = relationship(foreign_keys=source_store_id)
     destination_store: Mapped[Store | None] = relationship(foreign_keys=destination_store_id)
@@ -370,7 +384,45 @@ class Assignment(Base):
     scheduled_start: Mapped[datetime]
     scheduled_end: Mapped[datetime]
     status: Mapped[str]
+    shipped_at: Mapped[datetime | None]
+    arrived_at: Mapped[datetime | None]
+    completed_at: Mapped[datetime | None]
+    sales_note: Mapped[str | None]
+    receiver_note: Mapped[str | None]
+    received_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    failed_at: Mapped[datetime | None]
+    failure_reason: Mapped[str | None]
+    discrepancy_reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    discrepancy_reviewed_at: Mapped[datetime | None]
+    discrepancy_note: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=FetchedValue())
+
+    task: Mapped[ProposalTask] = relationship()
+    sales: Mapped[User] = relationship(foreign_keys=sales_id)
+    source_store: Mapped[Store | None] = relationship(foreign_keys=source_store_id)
+    destination_store: Mapped[Store | None] = relationship(foreign_keys=destination_store_id)
+    return_request: Mapped[StockReturn | None] = relationship()
+    items: Mapped[list["AssignmentItem"]] = relationship()
 
     @property
     def code(self) -> str:
         return f"{'RTR' if self.type == 'return_pickup' else 'KIR'}-{self.number:03d}"
+
+    @property
+    def store(self) -> Store:
+        """Toko yang didatangi: tujuan pengiriman, atau toko asal untuk retur."""
+        return self.destination_store or self.source_store
+
+
+class AssignmentItem(Base):
+    __tablename__ = "assignment_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=FetchedValue())
+    assignment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assignments.id"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    planned_qty: Mapped[int]
+    shipped_qty: Mapped[int | None]
+    handled_qty: Mapped[int | None]
+    received_qty: Mapped[int | None]
+
+    product: Mapped[Product] = relationship()

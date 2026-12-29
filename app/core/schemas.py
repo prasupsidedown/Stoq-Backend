@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import Header
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import ErrorResponse
 
 
 class Input(BaseModel):
@@ -50,8 +50,3 @@ def errors(*statuses: int) -> dict:
 
 READ = {"responses": errors(401, 403, 404, 422)}
 WRITE = {"responses": errors(401, 403, 404, 409, 422)}
-NOT_IMPLEMENTED = {"responses": errors(401, 403, 404, 409, 422, 501)}
-
-
-def not_implemented() -> AppError:
-    return AppError(501, "NOT_IMPLEMENTED", "Endpoint ini belum tersedia, baru kontraknya.")

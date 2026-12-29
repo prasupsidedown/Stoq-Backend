@@ -46,7 +46,8 @@ Perintah itu ditolak kecuali `ALLOW_DEMO_RESET=true`, dan berdampak ke seluruh t
 | `/stores/*`, `/requests/*`, `/returns`, `/visits`, `/activities` | Berfungsi |
 | `/stock-reports` termasuk foto, `/sales/me/inventory` | Berfungsi |
 | `/agent/runs`, `/proposals/*` | Berfungsi; butuh API key LLM |
-| Review laporan stok, penugasan, dashboard sales dan supervisor | Kontrak saja, menjawab `501` |
+| `/assignments/*`, `/stock-reports/{id}/review` | Berfungsi |
+| `/sales/me/dashboard`, `/supervisor/*` | Berfungsi |
 
 ## Layar dan endpoint
 
@@ -93,11 +94,18 @@ Aturan untuk tahap penugasan:
 1. Rencana disetujui: stok gudang direservasi.
 2. `ship`: barang pindah dari gudang atau toko asal ke stok bawaan sales.
 3. `deliver`: sales mencatat jumlah yang diserahkan; stok belum berubah.
-4. `receive`: jumlah yang diterima pindah dari stok bawaan sales ke stok toko.
+4. `receive`: jumlah yang diterima pindah dari stok bawaan sales ke stok toko. Kekurangannya tetap
+   tercatat dibawa sales dan ditinjau supervisor lewat `review-discrepancy`.
 5. `pickup`: retur keluar dari stok toko dan masuk ke `returned_qty` gudang, terpisah dari stok
    layak kirim.
+6. `fail`: hanya sebelum `deliver`. Bila belum diantar, reservasi gudang dilepas; bila sudah, barang
+   tetap tercatat dibawa sales. Agent langsung menyusun rencana lanjutan, juga saat
+   `AGENT_AUTO_RUN=false`.
+7. Laporan stok divalidasi: stok tercatat diganti hasil hitung, kecuali stoknya sudah berubah sejak
+   laporan dibuat (`409 STALE_VERSION`).
 
-Setiap mutasi punya satu baris di `stock_movements` dengan `idempotency_key` unik.
+Semua perubahan stok setelah approval lewat `move_stock` di `app/core/stock.py`. Setiap mutasi
+punya satu baris di `stock_movements` dengan `idempotency_key` unik.
 
 Status request dan retur dihitung dari rencana aktif dan penugasan, tidak disimpan. Laporan stok hanya menjadi
 observasi sampai supervisor memvalidasinya.
@@ -123,11 +131,28 @@ Aturan yang belum ada di PRD dan perlu disepakati tim:
 `AGENT_AUTO_RUN=true` menjalankan analisis setiap ada request atau laporan stok. Bawaannya mati
 karena kuota LLM gratis terbatas.
 
+## Alur untuk frontend
+
+1. Toko: `POST /requests`. Supervisor: `POST /agent/runs`, lalu pantau `GET /agent/runs` sampai
+   `status` bukan `queued` atau `running`.
+2. Supervisor: `GET /proposals?status=pending_approval`, lalu `POST /proposals/{id}/approve` dengan
+   `revision` yang sedang tampil.
+3. Sales: `GET /assignments`, `POST /assignments/{id}/ship`, lalu `/deliver` dengan jumlah semua
+   produk. Untuk `return_pickup`: langsung `/pickup`.
+4. Toko: `POST /assignments/{id}/receive` dengan jumlah yang benar-benar diterima.
+5. Supervisor: bila `received_with_discrepancy`, `POST /assignments/{id}/review-discrepancy`.
+
+Di dashboard, tugas dihitung selesai setelah sales menyerahkan atau mengambil barang. Tugas gagal
+ikut `total` tetapi tidak ikut `done`.
+
 ## Kirim ulang yang aman
 
 `POST /requests`, `/returns`, `/visits`, dan `/stock-reports` wajib memakai header `Idempotency-Key` berisi UUID.
 Buat satu UUID saat form dibuka dan pakai lagi bila pengiriman diulang karena koneksi putus.
 Key yang sama dengan isi berbeda dijawab `409 IDEMPOTENCY_KEY_REUSED`.
+
+Tindakan di `/assignments/{id}/*` dan review laporan tidak butuh header itu: panggilan ulang dengan
+isi yang sama mengembalikan hasil yang tersimpan, isi yang berbeda dijawab `409`.
 
 ## Keamanan
 
