@@ -227,6 +227,41 @@ void main() {
     },
   );
 
+  testWidgets('kartu akun demo mengisi email dan kata sandi', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: LoginScreen(serverUrl: _server, serverPassword: 'uji'),
+      ),
+    );
+    String field(int index) => tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .elementAt(index)
+        .controller
+        .text;
+    expect(field(1), isEmpty);
+
+    // Supervisor sudah terpilih sejak awal, tetapi menekannya tetap harus mengisi.
+    for (final (card, email) in [
+      ('Demo Supervisor', 'spv@stoq.example'),
+      ('Demo Sales', 'sales@stoq.example'),
+      ('Demo Toko', 'toko@stoq.example'),
+    ]) {
+      await tester.ensureVisible(find.text(card));
+      await tester.tap(find.text(card));
+      await tester.pump();
+      expect((field(0), field(1)), (email, 'uji'));
+    }
+    expect(
+      tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .last
+          .obscureText,
+      isTrue,
+    );
+  });
+
   testWidgets('toko masuk, meminta barang, dan mencatat penerimaan', (
     tester,
   ) async {

@@ -17,10 +17,11 @@ Aplikasi manajemen konsinyasi dengan AI agent dan persetujuan manusia.
    docker compose up -d --build
    ```
 
-3. Jalankan aplikasi dari folder `frontend`:
+3. Salin `frontend/.env.example` menjadi `frontend/.env`, isi kata sandi akun demo, lalu jalankan
+   aplikasi dari folder `frontend`:
 
    ```powershell
-   flutter run -d chrome --web-port 8080 --dart-define=STOQ_API_URL=http://localhost:8000
+   flutter run -d chrome --web-port 8080 --dart-define-from-file=.env
    ```
 
 Sebelumnya kode API ada di akar repo ini. Setelah mengambil versi ini, pindahkan `.env` lama ke

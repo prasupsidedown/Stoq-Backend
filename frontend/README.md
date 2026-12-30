@@ -19,17 +19,17 @@ Alur uji singkat: Toko membuat permintaan **Kopi Sachet 20 g** → Supervisor me
 
 ## Menjalankan dengan API
 
-Jalankan backend sesuai [README-nya](../backend/README.md), lalu berikan alamatnya lewat `STOQ_API_URL`:
+Jalankan backend sesuai [README-nya](../backend/README.md). Salin [`.env.example`](.env.example) menjadi `.env`, isi nilainya, lalu:
 
 ```sh
-flutter run -d chrome --web-port 8080 --dart-define=STOQ_API_URL=http://localhost:8000
+flutter run -d chrome --web-port 8080 --dart-define-from-file=.env
 ```
 
 - **Web:** origin aplikasi harus ada di `CORS_ORIGINS` backend, misalnya `["http://localhost:8080"]`. Karena itu portnya dibuat tetap.
 - **Emulator Android:** pakai `http://10.0.2.2:8000`. Untuk HP, pakai alamat HTTPS yang bisa dijangkau dari HP.
 - **Tanpa `STOQ_API_URL`** aplikasi berjalan dalam mode demo.
 
-Masuk dengan akun demo dari backend. Kartu di layar masuk hanya mengisi email; kata sandinya sama dengan `SEED_PASSWORD` di `.env` backend. Tampilan mengikuti peran akun, bukan kartu yang dipilih. Token disimpan di memori, jadi pengguna masuk lagi setelah aplikasi ditutup.
+Masuk dengan akun demo dari backend. Kartu di layar masuk mengisi email dan kata sandi dari `STOQ_DEMO_PASSWORD`, yang nilainya sama dengan `SEED_PASSWORD` di `.env` backend. Bila kosong, kartu hanya mengisi email. Nilai itu bisa dibaca dari aplikasi hasil build, jadi jangan diisi untuk rilis publik. Tampilan mengikuti peran akun, bukan kartu yang dipilih. Token disimpan di memori, jadi pengguna masuk lagi setelah aplikasi ditutup.
 
 ## Struktur kode
 

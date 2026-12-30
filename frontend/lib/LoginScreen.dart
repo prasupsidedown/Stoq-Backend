@@ -31,6 +31,7 @@ class LoginScreen extends StatefulWidget {
     this.onLogin,
     this.onDemoSelected,
     this.serverUrl = apiUrl,
+    this.serverPassword = demoPassword,
   });
 
   final void Function(String email, String password)? onLogin;
@@ -38,6 +39,9 @@ class LoginScreen extends StatefulWidget {
 
   /// Kosong berarti mode demo tanpa server.
   final String serverUrl;
+
+  /// Kosong berarti pengguna mengetik kata sandi sendiri.
+  final String serverPassword;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -367,6 +371,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                     _email.text != role.email) {
                                   _email.text = role.email;
                                   _password.clear();
+                                  _hidePassword = true;
+                                }
+                                if (_online &&
+                                    widget.serverPassword.isNotEmpty) {
+                                  _password.text = widget.serverPassword;
                                   _hidePassword = true;
                                 }
                                 _selectedRole = role;

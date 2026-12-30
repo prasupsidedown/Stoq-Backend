@@ -12,6 +12,10 @@ typedef Json = Map<String, dynamic>;
 /// Alamat API, diisi lewat `--dart-define=STOQ_API_URL=...`. Kosong berarti mode demo.
 const apiUrl = String.fromEnvironment('STOQ_API_URL');
 
+/// Kata sandi akun demo untuk mengisi form saat kartunya dipilih. Nilainya ikut ada di dalam
+/// aplikasi hasil build, jadi hanya untuk akun demo dan tidak boleh ditulis di kode.
+const demoPassword = String.fromEnvironment('STOQ_DEMO_PASSWORD');
+
 class ApiException extends OperationException {
   const ApiException(
     super.message, {
