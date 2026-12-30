@@ -20,12 +20,26 @@ class SalesJob {
     this.planId,
     this.origin,
     this.order,
+    this.serverId,
+    this.date,
+    this.sales,
+    this.returnReason,
+    this.reason,
+    this.evidence = const [],
+    this.progress = 'Disetujui SPV',
+    this.canStart = false,
   });
   final String id, title, store, address, time;
   final Map<String, int> items;
   final bool pickupJob;
   final String? planId, origin;
   final TokoOrder? order;
+  final String? serverId, date, sales, returnReason, reason;
+  final List<String> evidence;
+  final String progress;
+
+  /// Barang belum dibawa, jadi penyerahan belum bisa dicatat.
+  final bool canStart;
   bool get deliveryJob => !pickupJob;
   int get units => items.values.fold(0, (a, b) => a + b);
   String get reference => '$id · $store';

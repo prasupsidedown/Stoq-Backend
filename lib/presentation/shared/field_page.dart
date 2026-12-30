@@ -7,15 +7,18 @@ class _FieldPage extends StatelessWidget {
     required this.active,
     required this.onTab,
     required this.children,
+    required this.info,
     this.action,
     this.back = true,
     this.tabs = _tokoTabs,
-    this.roleLabel = 'Mitra Toko',
+    this.roleLabel,
     this.backIcon = 'stoq-toko-back',
   });
 
   final String title, subtitle;
-  final String roleLabel, backIcon;
+  final WorkspaceInfo info;
+  final String? roleLabel;
+  final String backIcon;
   final List<_Tab> tabs;
   final _Tab active;
   final ValueChanged<_Tab> onTab;
@@ -85,10 +88,13 @@ class _FieldPage extends StatelessWidget {
                                     Flexible(
                                       child: Align(
                                         alignment: Alignment.centerRight,
-                                        child: _Tag(roleLabel, (
-                                          Colors.white.withValues(alpha: .68),
-                                          _green,
-                                        )),
+                                        child: _Tag(
+                                          roleLabel ?? info.storeRole,
+                                          (
+                                            Colors.white.withValues(alpha: .68),
+                                            _green,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -103,8 +109,10 @@ class _FieldPage extends StatelessWidget {
                               Text(subtitle, style: _body(14)),
                               _space,
                               ...children,
-                              _smallSpace,
-                              Text('Data demo', style: _body(12)),
+                              if (info.demo) ...[
+                                _smallSpace,
+                                Text('Data demo', style: _body(12)),
+                              ],
                               if (inline && footer != null) ...[_space, footer],
                             ],
                           ),

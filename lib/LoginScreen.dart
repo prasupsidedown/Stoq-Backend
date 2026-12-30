@@ -1,10 +1,14 @@
 // Nama file mengikuti nama yang diminta untuk layar ini.
 // ignore_for_file: file_names
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'operations/data/api_client.dart';
+import 'operations/data/api_workspace.dart';
 import 'operations/data/demo_workspace.dart';
 import 'presentation/dashboard_screen.dart';
 import 'demo_role.dart';
@@ -22,10 +26,18 @@ const _green = Color(0xFF36551F);
 const _danger = Color(0xFF852421);
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.onLogin, this.onDemoSelected});
+  const LoginScreen({
+    super.key,
+    this.onLogin,
+    this.onDemoSelected,
+    this.serverUrl = apiUrl,
+  });
 
   final void Function(String email, String password)? onLogin;
   final ValueChanged<DemoRole>? onDemoSelected;
+
+  /// Kosong berarti mode demo tanpa server.
+  final String serverUrl;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -39,9 +51,14 @@ class _LoginScreenState extends State<LoginScreen> {
   DemoRole _selectedRole = DemoRole.supervisor;
   bool _hidePassword = true;
   bool _credentialsRejected = false, _offline = false, _offlineUsed = false;
+  bool _signingIn = false;
+  String? _serverError;
 
+  bool get _online => widget.serverUrl.isNotEmpty;
   bool get _isDemo =>
-      widget.onLogin == null && _email.text.trim() == _selectedRole.email;
+      !_online &&
+      widget.onLogin == null &&
+      _email.text.trim() == _selectedRole.email;
 
   @override
   void dispose() {
@@ -50,13 +67,49 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _signIn() async {
+    setState(() {
+      _signingIn = true;
+      _offline = false;
+    });
+    try {
+      final workspace = await ApiWorkspace.login(
+        ApiClient(widget.serverUrl),
+        _email.text.trim(),
+        _password.text,
+      );
+      if (!mounted) return unawaited(workspace.close());
+      _password.clear();
+      setState(() => _signingIn = false);
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              DashboardScreen(role: workspace.role, workspace: workspace),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _signingIn = false;
+        _hidePassword = true;
+        _credentialsRejected = error.code == 'INVALID_CREDENTIALS';
+        _offline = !_credentialsRejected;
+        _serverError = error.message;
+      });
+    }
+  }
+
   void _submit() {
-    if (_credentialsRejected) return;
+    if (_credentialsRejected || _signingIn) return;
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final onLogin = widget.onLogin;
     if (onLogin != null) {
       onLogin(_email.text.trim(), _password.text);
+      return;
+    }
+    if (_online) {
+      _signIn();
       return;
     }
     if (_isDemo) {
@@ -244,9 +297,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 const SizedBox(height: 12),
                                 Semantics(
                                   liveRegion: true,
-                                  child: const Text(
-                                    'Tidak bisa terhubung. Periksa koneksi lalu coba lagi.',
-                                    style: TextStyle(
+                                  child: Text(
+                                    _serverError ??
+                                        'Tidak bisa terhubung. Periksa koneksi lalu coba lagi.',
+                                    style: const TextStyle(
                                       color: _danger,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -255,7 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ],
                               const SizedBox(height: 28),
                               FilledButton(
-                                onPressed: _credentialsRejected
+                                onPressed: _credentialsRejected || _signingIn
                                     ? null
                                     : _submit,
                                 style: FilledButton.styleFrom(
@@ -270,7 +324,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                child: Text(_offline ? 'Coba lagi' : 'Masuk'),
+                                child: Text(
+                                  _signingIn
+                                      ? 'Sedang masuk…'
+                                      : _offline
+                                      ? 'Coba lagi'
+                                      : 'Masuk',
+                                ),
                               ),
                             ],
                           ),
@@ -316,7 +376,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             },
                           ),
                         ),
-                      if (widget.onLogin == null)
+                      if (widget.onLogin == null && !_online)
                         TextButton(
                           onPressed: _chooseScenario,
                           style: TextButton.styleFrom(

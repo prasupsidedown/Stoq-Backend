@@ -1,3 +1,4 @@
+import '../application/workspace.dart';
 import 'demo_seed.dart';
 
 enum DemoScenario {
@@ -35,10 +36,31 @@ enum DemoScenario {
   final String label, description;
 }
 
-class DemoWorkspace {
+class DemoWorkspace implements Workspace {
   DemoWorkspace([this.scenario = DemoScenario.normal]);
 
   final DemoScenario scenario;
+  @override
+  WorkspaceInfo get info => const WorkspaceInfo(
+    demo: true,
+    date: 'Selasa, 22 Desember 2026',
+    area: 'Area Sidoarjo',
+    route: 'Rute Waru',
+    warehouse: 'Gudang Sidoarjo',
+    storeRole: 'Mitra Toko',
+    storeGreeting: 'Selamat pagi, Mitra Toko!',
+    salesRole: 'Sales · Rute Waru',
+    salesGreeting: 'Selamat pagi, Raka',
+    photoLimitMb: 5,
+  );
+  @override
+  late final DateTime loadedAt = DateTime.now();
+  @override
+  Future<void> load() async {}
+  @override
+  Future<void> close() async {}
+
+  @override
   late final operations = createDemoOperations(
     empty: scenario == DemoScenario.empty,
     emptyReturnFilter: scenario == DemoScenario.emptyReturnFilter,

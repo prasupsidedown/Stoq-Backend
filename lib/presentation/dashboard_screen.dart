@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../demo_role.dart';
-import '../operations/application/stock_operations.dart';
+import '../operations/application/operations.dart';
+import '../operations/application/workspace.dart';
 import '../operations/data/demo_workspace.dart';
 import '../operations/data/sales_photo_reader.dart';
+import '../operations/domain/monitoring.dart';
 import '../operations/domain/products.dart';
 import '../operations/domain/sales_activity.dart';
 import '../operations/domain/supervisor_decision.dart';
 import '../operations/domain/toko_transaction.dart';
+import '../operations/domain/wib.dart';
 import '../stoq_surface.dart';
 
 part 'sales/sales_flow.dart';
@@ -20,7 +25,6 @@ part 'supervisor/supervisor_flow.dart';
 part 'toko/toko_flow.dart';
 
 const _navInk = Color(0xFFE0EDE7);
-const _date = 'Selasa, 22 Desember 2026';
 const _amber = (Color(0xFFFFEFCB), Color(0xFF714306));
 const _space = SizedBox(height: 16);
 const _smallSpace = SizedBox(height: 8);
@@ -44,7 +48,7 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.role, this.workspace});
 
   final DemoRole role;
-  final DemoWorkspace? workspace;
+  final Workspace? workspace;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -52,18 +56,100 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   _Tab _tab = _Tab.home;
-  late final _workspace = widget.workspace ?? DemoWorkspace();
-  StockOperations get _operations => _workspace.operations;
-  TokoState get _tokoData => _operations.toko;
+  late final Workspace _workspace = widget.workspace ?? DemoWorkspace();
+  late final AppLifecycleListener _lifecycle;
+  bool _loading = false;
+  String? _loadError;
+
+  /// Null saat memakai server.
+  DemoWorkspace? get _demo => switch (_workspace) {
+    final DemoWorkspace demo => demo,
+    _ => null,
+  };
+  WorkspaceInfo get _info => _workspace.info;
+  Operations get _operations => _workspace.operations;
+  TokoView get _tokoData => _operations.toko;
   final _demoRead = DemoListRead();
-  SalesState get _salesData => _operations.sales;
-  SupervisorState get _spv => _operations.supervisor;
+  SalesView get _salesData => _operations.sales;
+  SupervisorView get _spv => _operations.supervisor;
   TokoKind? _historyFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    unawaited(_workspace.close());
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_demo != null || _loading) return;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      await _workspace.load();
+    } on OperationException catch (error) {
+      if (!mounted) return;
+      if (error.sessionEnded) return _showFailure(error);
+      _loadError = error.message;
+    }
+    if (!mounted) return;
+    setState(() => _loading = false);
+    // Analisis bisa dimulai dari perangkat lain atau oleh permintaan toko.
+    if (_loadError == null && _spv.calculating) {
+      await _perform(() => _operations.recalculatePlan());
+    }
+  }
+
+  /// Sesi yang berakhir membawa pengguna kembali ke layar masuk.
+  void _showFailure(OperationException error) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(error.message)));
+    if (error.sessionEnded) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  /// Jalankan satu tindakan. Bila gagal, pesannya tampil dan halaman tetap terbuka.
+  Future<(bool, T?)> _perform<T>(FutureOr<T> Function() action) async {
+    try {
+      final pending = action();
+      final result = pending is Future<T> ? await pending : pending;
+      if (mounted) setState(() {});
+      return (true, result);
+    } on OperationException catch (error) {
+      if (mounted) {
+        setState(() {});
+        _showFailure(error);
+      }
+      return (false, null);
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    final leave = await _salesConfirmation(
+      context,
+      title: 'Keluar dari akun ini?',
+      detail: 'Kamu perlu memasukkan kata sandi lagi untuk masuk.',
+      label: 'Keluar',
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
 
   void _select(_Tab tab) {
     setState(() => _tab = tab);
     final read = _readFor(tab);
     if (read != null && read.attempts == 0) _refreshDemoList(read);
+    _refresh();
   }
 
   void _filterHistory(TokoKind? kind) => setState(() => _historyFilter = kind);
@@ -74,16 +160,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final (role, title, subtitle, tabs) = switch (widget.role) {
       DemoRole.toko => (
-        'Mitra Toko',
-        'Selamat pagi, Mitra Toko!',
+        _info.storeRole,
+        _info.storeGreeting,
         'Pantau stok, permintaan, dan pengiriman.',
         _tokoTabs,
       ),
-      DemoRole.sales => (_salesRole, 'Selamat pagi, Raka', _date, _salesTabs),
+      DemoRole.sales => (
+        _info.salesRole,
+        _info.salesGreeting,
+        _info.date,
+        _salesTabs,
+      ),
       DemoRole.supervisor => (
         'Supervisor',
         'Dashboard Operasional',
-        '$_date · Area Sidoarjo',
+        '${_info.date} · ${_info.area}',
         _supervisorTabs,
       ),
     };
@@ -91,7 +182,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final toko = widget.role == DemoRole.toko;
     final sales = widget.role == DemoRole.sales;
     final read = _readFor(_tab);
-    final footer = read != null
+    final ready = _workspace.loadedAt != null;
+    final footer = !ready
+        ? (_loading ? null : _action('Muat ulang', _refresh))
+        : read != null
         ? _readAction(_tab)
         : home
         ? _footer()
@@ -106,7 +200,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         MediaQuery.textScalerOf(context).scale(13) > 18 ||
         MediaQuery.sizeOf(context).height < 500;
     final top = MediaQuery.paddingOf(context).top == 0 ? 20.0 : 4.0;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         body: StoqBackdrop(
@@ -164,7 +258,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 style: _body(14),
                               ),
                               _space,
-                              if (home)
+                              if (!ready)
+                                _loadCard()
+                              else if (home)
                                 ...switch (widget.role) {
                                   DemoRole.toko => _toko(),
                                   DemoRole.sales => _sales(),
@@ -183,7 +279,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               else
                                 ..._tabContent(),
                               _smallSpace,
-                              Text('Data demo', style: _body(12)),
+                              _sourceNote(),
                               if (inlineActions && footer != null) ...[
                                 _space,
                                 footer,
@@ -207,10 +303,59 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+    if (_demo != null) return page;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _confirmLogout();
+      },
+      child: page,
+    );
+  }
+
+  Widget _loadCard() => _HandoffStateCard(
+    _loading ? 'Memuat data' : 'Data belum bisa dimuat',
+    _loadError ?? 'Mengambil data terbaru dari server.',
+    'stoq-archive',
+    loading: _loading,
+    failed: !_loading,
+  );
+
+  Widget _sourceNote() {
+    if (_demo != null) return Text('Data demo', style: _body(12));
+    final loadedAt = _workspace.loadedAt;
+    if (loadedAt == null) return const SizedBox.shrink();
+    final time = clock(toWib(loadedAt));
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _loadError == null
+                  ? 'Diperbarui pukul $time'
+                  : '$_loadError Data pukul $time masih ditampilkan.',
+              style: _body(
+                12,
+                color: _loadError == null ? stoqMuted : _redStatus.$2,
+              ),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: _loading ? null : _refresh,
+          style: TextButton.styleFrom(minimumSize: const Size(48, 44)),
+          child: Text(
+            _loading ? 'Memuat…' : 'Segarkan',
+            style: _body(12, color: stoqInk, bold: true),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _roleChip(String label) => Tooltip(
-    message: 'Ganti akun demo',
+    message: _demo == null ? 'Keluar' : 'Ganti akun demo',
     child: TextButton(
       onPressed: () => Navigator.of(context).maybePop(),
       style: TextButton.styleFrom(

@@ -2,7 +2,7 @@ part of '../dashboard_screen.dart';
 
 extension _HandoffLists on _DashboardScreenState {
   DemoListRead? _readFor(_Tab tab) =>
-      switch ((widget.role, tab, _workspace.scenario)) {
+      switch ((widget.role, tab, _demo?.scenario)) {
         (DemoRole.toko, _Tab.boxes, DemoScenario.readFailure) => _demoRead,
         (DemoRole.sales, _Tab.tasks, DemoScenario.readFailure) => _demoRead,
         _ => null,

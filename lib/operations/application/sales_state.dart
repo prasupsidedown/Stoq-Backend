@@ -1,12 +1,15 @@
 part of 'stock_operations.dart';
 
-class SalesState {
+class SalesState implements SalesView {
   SalesState({required List<SalesJob> jobs, required this._hasSeedTasks})
     : _jobs = List.of(jobs);
 
+  @override
   late final jobs = UnmodifiableListView(_jobs);
   late final completed = UnmodifiableMapView(_completed);
+  @override
   late final recent = UnmodifiableListView(_recent);
+  @override
   late final stock = UnmodifiableMapView(_stock);
 
   final List<SalesJob> _jobs;
@@ -14,12 +17,50 @@ class SalesState {
   final _completed = <SalesJob, SalesActivity>{};
   final _recent = <SalesActivity>[];
   final _stock = <(String, String), int>{};
+  @override
   int get completedCount => (_hasSeedTasks ? 8 : 0) + _completed.length;
+  @override
   int get taskCount =>
       (_hasSeedTasks ? 12 : 0) +
       _jobs.where((job) => job.planId != null).length;
+  @override
   SalesJob? get next =>
       _jobs.where((job) => !_completed.containsKey(job)).firstOrNull;
+  @override
+  int get openCount => _jobs.length - _completed.length;
+  @override
+  SalesJob latest(SalesJob job) => job;
+  @override
+  SalesActivity? resultOf(SalesJob job) => _completed[job];
+  @override
+  List<String> get stockLocations => const [
+    'Stok bawaan · Rute Waru',
+    'Gudang distributor',
+  ];
+  @override
+  List<String> get visitStores => const [
+    'Toko Awas Ombak',
+    'Toko Immortal',
+    'Toko Mexico',
+  ];
+  @override
+  List<(String, List<SalesActivity>)> get history => [
+    ('Sesi demo ini', recent),
+    (
+      'Senin, 21 Desember',
+      const [
+        SalesActivity(
+          'Distribusi rute Waru',
+          'Penugasan AI Agent',
+          'Disetujui',
+          'Rute Waru · 21 Desember',
+          'Persetujuan penugasan',
+          '08.00 · Penugasan AI Agent',
+          'Rute Waru telah disetujui Supervisor dalam data contoh.',
+        ),
+      ],
+    ),
+  ];
 
   SalesActivity _recordJob(SalesJob job, List<int> counts, String note) {
     final units = counts.fold(0, (a, b) => a + b);

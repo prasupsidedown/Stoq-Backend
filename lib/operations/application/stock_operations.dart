@@ -1,25 +1,31 @@
 import 'dart:collection';
 
+import '../domain/monitoring.dart';
 import '../domain/products.dart';
 import '../domain/sales_activity.dart';
 import '../domain/supervisor_decision.dart';
 import '../domain/toko_transaction.dart';
+import 'operations.dart';
 
 part 'sales_state.dart';
 part 'supervisor_state.dart';
 part 'toko_state.dart';
 
-class StockOperations {
+class StockOperations implements Operations {
   StockOperations({
     required this.toko,
     required this.sales,
     required this.supervisor,
   });
 
+  @override
   final TokoState toko;
+  @override
   final SalesState sales;
+  @override
   final SupervisorState supervisor;
 
+  @override
   TokoOrder? get waitingOrder {
     final queue = toko.orders.where((order) => order.waiting);
     return queue
@@ -42,16 +48,36 @@ class StockOperations {
       )
       .fold(0, (total, job) => total + (job.items[product] ?? 0));
 
-  TokoEntry? saveToko(TokoKind kind, TokoInput input, {TokoOrder? order}) =>
-      toko._save(kind, input, order: order);
+  @override
+  TokoEntry? saveToko(
+    TokoKind kind,
+    TokoInput input, {
+    TokoOrder? order,
+    List<int> counts = const [],
+  }) => toko._save(kind, input, order: order);
 
+  @override
   SalesActivity recordVisit(
     String store,
     String result,
     String time,
-    String note,
-  ) => sales._recordVisit(store, result, time, note);
+    String note, {
+    DateTime? at,
+  }) => sales._recordVisit(store, result, time, note);
 
+  @override
+  Map<String, int?> stockAt(String location) => {
+    for (final product in const [tea, coffee])
+      product: sales.stock[(location, product)],
+  };
+
+  @override
+  bool startJob(SalesJob job) => true;
+
+  @override
+  List<SalesPhoto> photosOf(SupervisorReport report) => report.photos;
+
+  @override
   SalesActivity? submitStock(
     String location,
     String product,
@@ -71,9 +97,11 @@ class StockOperations {
     return report == null ? null : sales._recordStock(report);
   }
 
+  @override
   bool decideReport(SupervisorReport report, bool validate, String reason) =>
       supervisor._decideReport(report, validate, reason);
 
+  @override
   bool decidePlan(DistributionPlan plan, PlanStatus action, String reason) {
     if (!identical(plan, supervisor.pending) || plan.jobs.isEmpty) return false;
     final order = plan.jobs.first.order;
@@ -94,6 +122,7 @@ class StockOperations {
     return true;
   }
 
+  @override
   Future<void> recalculatePlan({
     DistributionPlan? replacing,
     TokoOrder? order,
@@ -109,6 +138,7 @@ class StockOperations {
     );
   }
 
+  @override
   SalesActivity? recordJob(SalesJob job, List<int> counts, String note) {
     if (sales.completed[job] case final previous?) return previous;
     final order = job.order;

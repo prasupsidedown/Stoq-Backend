@@ -88,8 +88,9 @@ extension _TokoPages on _DashboardScreenState {
   Iterable<TokoOrder> get _tokoShipments =>
       _tokoData.orders.reversed.where((order) => order.shipmentId != null);
 
-  bool get _noShipments =>
-      !_workspace.hasSeedShipments && _tokoShipments.isEmpty;
+  bool get _hasSeedShipments => _demo?.hasSeedShipments ?? false;
+
+  bool get _noShipments => !_hasSeedShipments && _tokoShipments.isEmpty;
 
   List<Widget> _toko() => [
     if (_tokoData.stock.isEmpty)
@@ -165,7 +166,8 @@ extension _TokoPages on _DashboardScreenState {
 
   List<Widget> _shipmentRows() => [
     if (_noShipments) _tokoEmptyShipments,
-    for (final order in _tokoShipments) ...[
+    for (final order
+        in _demo == null ? _tokoShipments.take(5) : _tokoShipments) ...[
       _InfoRow(
         'Pengiriman ${order.shipmentId}',
         'stoq-boxes',
@@ -174,7 +176,7 @@ extension _TokoPages on _DashboardScreenState {
       ),
       _smallSpace,
     ],
-    if (_workspace.hasSeedShipments)
+    if (_hasSeedShipments)
       for (final (index, (name, detail, status, icon, colors))
           in _deliveries.indexed)
         Padding(
@@ -257,10 +259,10 @@ extension _TokoPages on _DashboardScreenState {
       _TokoCard(
         product,
         '$count unit tercatat',
-        status: count < 10
+        status: _tokoData.isLow(product)
             ? (disabled ? 'Hampir habis' : 'Hampir habis · Konfirmasi stok')
             : 'Stok cukup',
-        pending: count < 10,
+        pending: _tokoData.isLow(product),
         onTap: disabled
             ? null
             : () => _openTokoForm(TokoKind.stock, initialProduct: product),
@@ -349,11 +351,12 @@ extension _TokoPages on _DashboardScreenState {
           final TokoEntry? receipt = _tokoData.receipt;
           final latest = _tokoShipments.firstOrNull;
           return _FieldPage(
+            info: _info,
             title: 'Lacak Pengiriman',
             subtitle: 'Pantau permintaan dan pengiriman barang.',
             active: _Tab.home,
             onTab: _goTokoTab,
-            action: _workspace.hasSeedShipments
+            action: _hasSeedShipments
                 ? _action(
                     receipt == null
                         ? 'Buka pengiriman #0248'
@@ -377,7 +380,7 @@ extension _TokoPages on _DashboardScreenState {
                   _linkedShipmentDetail(order),
                   onTap: () => _openLinkedShipment(pageContext, order),
                 ),
-              if (_workspace.hasSeedShipments)
+              if (_hasSeedShipments)
                 for (final (index, delivery) in _deliveries.indexed)
                   _TokoCard(
                     delivery.$1,
@@ -403,12 +406,13 @@ extension _TokoPages on _DashboardScreenState {
   void _openLinkedShipment(BuildContext from, TokoOrder order) {
     if (order.receipt case final receipt?) {
       _openTokoEntry(from, receipt, _Tab.home);
-    } else if ((order.handedOver ?? 0) > 0) {
+    } else if (order.receivable) {
       _openTokoForm(TokoKind.receipt, from: from, order: order);
     } else {
       Navigator.of(from).push<void>(
         MaterialPageRoute(
           builder: (_) => _FieldPage(
+            info: _info,
             title: 'Pengiriman ${order.shipmentId}',
             subtitle: _linkedShipmentDetail(order),
             active: _Tab.home,
@@ -416,7 +420,9 @@ extension _TokoPages on _DashboardScreenState {
             children: [
               _TokoCard(
                 order.entry.status,
-                order.handedOver == 0
+                order.entry.note.isNotEmpty && _demo == null
+                    ? order.entry.note
+                    : order.handedOver == 0
                     ? 'Sales tidak menyerahkan barang. Tidak ada stok yang perlu dicatat.'
                     : 'Konfirmasi tersedia setelah Sales mencatat barang yang diserahkan.',
               ),
@@ -449,6 +455,7 @@ extension _TokoPages on _DashboardScreenState {
     Navigator.of(from).push<void>(
       MaterialPageRoute(
         builder: (_) => _FieldPage(
+          info: _info,
           title: _deliveries[index].$1,
           subtitle: _deliveryDescription(index),
           active: _Tab.home,
@@ -477,6 +484,7 @@ extension _TokoPages on _DashboardScreenState {
       Navigator.of(from).push<void>(
         MaterialPageRoute(
           builder: (_) => _FieldPage(
+            info: _info,
             title: entry.title,
             subtitle: entry.summary,
             active: active,
@@ -502,24 +510,31 @@ extension _TokoPages on _DashboardScreenState {
     Navigator.of(from ?? context).push<void>(
       MaterialPageRoute(
         builder: (pageContext) => _TokoForm(
+          info: _info,
           kind: kind,
           data: _tokoData,
           initialProduct: initialProduct,
           initialShipment: initialShipment,
           order: order,
           onTab: _goTokoTab,
-          onSave: (input) {
-            TokoEntry? entry;
-            _updateDashboard(
-              () => entry = _operations.saveToko(kind, input, order: order),
+          onSave: (input, counts) async {
+            final (saved, entry) = await _perform(
+              () => _operations.saveToko(
+                kind,
+                input,
+                order: order,
+                counts: counts,
+              ),
             );
+            if (!saved || !mounted || !pageContext.mounted) return saved;
             if (entry == null) {
               Navigator.of(pageContext).pop();
-              return;
+            } else {
+              Navigator.of(pageContext).pushReplacement<void, void>(
+                MaterialPageRoute(builder: (_) => _tokoResult(entry)),
+              );
             }
-            Navigator.of(pageContext).pushReplacement<void, void>(
-              MaterialPageRoute(builder: (_) => _tokoResult(entry!)),
-            );
+            return true;
           },
         ),
       ),
@@ -527,16 +542,19 @@ extension _TokoPages on _DashboardScreenState {
   }
 
   Widget _tokoResult(TokoEntry entry) {
+    final demo = _demo != null;
     final (title, status, description) = switch (entry.kind) {
       TokoKind.request => (
         'Permintaan Terkirim',
         entry.status,
-        'Permintaan ${entry.id} tercatat di demo. Pantau statusnya di Daftar Permintaan.',
+        'Permintaan ${entry.id} tercatat${demo ? ' di demo' : ''}. Pantau statusnya di Daftar Permintaan.',
       ),
       TokoKind.stock => (
-        'Stok Diperbarui',
+        demo ? 'Stok Diperbarui' : 'Laporan Stok Terkirim',
         entry.status,
-        '${entry.summary} tercatat di stok demo. ${entry.note}',
+        demo
+            ? '${entry.summary} tercatat di stok demo. ${entry.note}'
+            : '${entry.note}\nStok tercatat berubah setelah Supervisor memvalidasi laporan.',
       ),
       TokoKind.receipt => (
         'Penerimaan Tercatat',
@@ -546,10 +564,11 @@ extension _TokoPages on _DashboardScreenState {
       TokoKind.retur => (
         'Retur Terkirim',
         'Retur sedang ditinjau',
-        'Pengajuan ${entry.summary} tercatat di demo. ${entry.note}',
+        'Pengajuan ${entry.summary} tercatat${demo ? ' di demo' : ''}. ${entry.note}',
       ),
     };
     return _FieldPage(
+      info: _info,
       title: title,
       subtitle: entry.kind == TokoKind.receipt
           ? 'Pengiriman ${entry.id}'
@@ -606,6 +625,7 @@ extension _TokoPages on _DashboardScreenState {
 
 class _TokoForm extends StatefulWidget {
   const _TokoForm({
+    required this.info,
     required this.kind,
     required this.data,
     required this.onTab,
@@ -614,12 +634,15 @@ class _TokoForm extends StatefulWidget {
     this.initialShipment,
     this.order,
   });
+  final WorkspaceInfo info;
   final TokoKind kind;
-  final TokoState data;
+  final TokoView data;
   final String? initialProduct, initialShipment;
   final TokoOrder? order;
   final ValueChanged<_Tab> onTab;
-  final ValueChanged<TokoInput> onSave;
+
+  /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
+  final Future<bool> Function(TokoInput input, List<int> counts) onSave;
 
   @override
   State<_TokoForm> createState() => _TokoFormState();
@@ -628,10 +651,16 @@ class _TokoForm extends StatefulWidget {
 class _TokoFormState extends State<_TokoForm> {
   static const _reasons = ['Kemasan rusak', 'Kedaluwarsa', 'Lainnya'];
   final _form = GlobalKey<FormState>();
-  final _focus = List.generate(3, (_) => FocusNode());
   final _submitFocus = FocusNode();
-  final _fields = List.generate(3, (_) => GlobalKey<FormFieldState<String>>());
-  late final TextEditingController _amount, _second, _note;
+  final _note = TextEditingController();
+
+  // Satu kolom jumlah per produk kiriman; slot terakhir untuk catatan.
+  late final List<TextEditingController> _amounts;
+  late final _focus = List.generate(_amounts.length + 1, (_) => FocusNode());
+  late final _fields = List.generate(
+    _amounts.length + 1,
+    (_) => GlobalKey<FormFieldState<String>>(),
+  );
   late final List<ReturnItem> _items;
   late ReturnItem _item;
   String _reason = _reasons.first;
@@ -639,11 +668,8 @@ class _TokoFormState extends State<_TokoForm> {
 
   TokoKind get _kind => widget.kind;
   int get _limit => widget.data.returnable[_item] ?? 0;
-  Map<String, int> get _sent => widget.order == null
-      ? widget.data.manifest
-      : {widget.order!.product: widget.order!.handedOver!};
-  MapEntry<String, int> get _firstSent => _sent.entries.first;
-  MapEntry<String, int>? get _secondSent => _sent.entries.skip(1).firstOrNull;
+  Map<String, int> get _sent =>
+      widget.order == null ? widget.data.manifest : widget.order!.sent;
 
   @override
   void initState() {
@@ -656,25 +682,20 @@ class _TokoFormState extends State<_TokoForm> {
           ]
         : [
             for (final product
-                in _kind == TokoKind.request
-                    ? {...data.stock.keys, coffee, tea}
-                    : data.stock.keys)
+                in _kind == TokoKind.request ? data.catalog : data.stock.keys)
               (product, ''),
           ];
     _item = (widget.initialProduct ?? coffee, widget.initialShipment ?? '');
     if (!_items.contains(_item) && _items.isNotEmpty) _item = _items.first;
-    _amount = TextEditingController(
-      text: switch (_kind) {
-        TokoKind.request => '24',
-        TokoKind.stock => '',
-        TokoKind.receipt => '${_firstSent.value}',
-        TokoKind.retur => _limit == 1 ? '1' : '2',
-      },
-    );
-    _second = TextEditingController(
-      text: '${_kind == TokoKind.receipt ? (_secondSent?.value ?? 0) : 0}',
-    );
-    _note = TextEditingController();
+    _amounts = [
+      for (final text in switch (_kind) {
+        TokoKind.request => ['24'],
+        TokoKind.stock => [''],
+        TokoKind.receipt => _sent.values.map((units) => '$units'),
+        TokoKind.retur => [_limit == 1 ? '1' : '2'],
+      })
+        TextEditingController(text: text),
+    ];
   }
 
   @override
@@ -683,8 +704,9 @@ class _TokoFormState extends State<_TokoForm> {
       node.dispose();
     }
     _submitFocus.dispose();
-    _amount.dispose();
-    _second.dispose();
+    for (final amount in _amounts) {
+      amount.dispose();
+    }
     _note.dispose();
     super.dispose();
   }
@@ -695,16 +717,14 @@ class _TokoFormState extends State<_TokoForm> {
       : null;
 
   String? _difference() {
-    final a = _number(_amount.text), b = _number(_second.text);
-    final first = _firstSent, second = _secondSent;
-    if (a == null || b == null || a > first.value || b > (second?.value ?? 0)) {
-      return null;
+    final differences = <String>[];
+    for (final (index, sent) in _sent.entries.indexed) {
+      final count = _number(_amounts[index].text);
+      if (count == null || count > sent.value) return null;
+      if (count != sent.value) {
+        differences.add('${sent.value - count} unit ${sent.key}');
+      }
     }
-    final differences = [
-      if (a != first.value) '${first.value - a} unit ${first.key}',
-      if (second != null && b != second.value)
-        '${second.value - b} unit ${second.key}',
-    ];
     return differences.isEmpty ? null : differences.join(' dan ');
   }
 
@@ -723,10 +743,11 @@ class _TokoFormState extends State<_TokoForm> {
       return;
     }
     final note = _note.text.trim();
+    final counts = [for (final amount in _amounts) _number(amount.text)!];
     final input = (
       item: _item,
-      amount: _number(_amount.text)!,
-      second: _kind == TokoKind.receipt ? _number(_second.text)! : 0,
+      amount: counts.first,
+      second: counts.length > 1 ? counts[1] : 0,
       note: switch (_kind) {
         TokoKind.retur => _reason == 'Lainnya' ? note : _reason,
         TokoKind.receipt when _difference() == null => '',
@@ -762,8 +783,8 @@ class _TokoFormState extends State<_TokoForm> {
                 _smallSpace,
                 Text(
                   receipt
-                      ? '${input.amount + input.second} unit akan ditambahkan ke stok demo. ${_difference() == null ? '' : 'Penerimaan dicatat dengan selisih.'}'
-                      : '${input.amount} unit ${input.item.$1} akan tercatat sebagai pengajuan demo. Stok tidak berubah.',
+                      ? '${counts.fold(0, (sum, count) => sum + count)} unit akan ditambahkan ke stok ${widget.info.demo ? 'demo' : 'toko'}. ${_difference() == null ? '' : 'Penerimaan dicatat dengan selisih.'}'
+                      : '${input.amount} unit ${input.item.$1} akan tercatat sebagai pengajuan${widget.info.demo ? ' demo' : ''}. Stok tidak berubah.',
                   style: _body(14),
                 ),
                 _space,
@@ -809,7 +830,8 @@ class _TokoFormState extends State<_TokoForm> {
         return;
       }
     }
-    widget.onSave(input);
+    final saved = await widget.onSave(input, counts);
+    if (!saved && mounted) setState(() => _saving = false);
   }
 
   @override
@@ -817,13 +839,14 @@ class _TokoFormState extends State<_TokoForm> {
     final canEdit = _items.isNotEmpty || _kind == TokoKind.receipt;
     final (product, _) = _item;
     return _FieldPage(
+      info: widget.info,
       title: _kind.title,
       subtitle: _kind.subtitle,
       active: _kind.tab,
       onTab: widget.onTab,
       action: canEdit
           ? _action(
-              _kind.action,
+              _saving && !widget.info.demo ? 'Mengirim…' : _kind.action,
               _saving ? null : _submit,
               focusNode: _submitFocus,
             )
@@ -897,36 +920,27 @@ class _TokoFormState extends State<_TokoForm> {
                     ),
                     _space,
                   ],
-                  _quantity(
-                    switch (_kind) {
-                      TokoKind.request => 'Jumlah yang diminta',
-                      TokoKind.stock => 'Jumlah aktual',
-                      TokoKind.receipt =>
-                        '${_firstSent.key} · dikirim ${_firstSent.value} unit',
-                      TokoKind.retur => 'Jumlah retur',
-                    },
-                    _amount,
-                    0,
-                    minimum:
-                        _kind == TokoKind.request || _kind == TokoKind.retur
-                        ? 1
-                        : 0,
-                    maximum: switch (_kind) {
-                      TokoKind.receipt => _firstSent.value,
-                      TokoKind.retur => _limit,
-                      _ => null,
-                    },
-                  ),
-                  if (_kind == TokoKind.receipt) ...[
-                    if (_secondSent case final second?) ...[
-                      _space,
+                  if (_kind == TokoKind.receipt)
+                    for (final (index, sent) in _sent.entries.indexed) ...[
+                      if (index > 0) _space,
                       _quantity(
-                        '${second.key} · dikirim ${second.value} unit',
-                        _second,
-                        1,
-                        maximum: second.value,
+                        '${sent.key} · dikirim ${sent.value} unit',
+                        index,
+                        maximum: sent.value,
                       ),
-                    ],
+                    ]
+                  else
+                    _quantity(
+                      switch (_kind) {
+                        TokoKind.request => 'Jumlah yang diminta',
+                        TokoKind.stock => 'Jumlah aktual',
+                        _ => 'Jumlah retur',
+                      },
+                      0,
+                      minimum: _kind == TokoKind.stock ? 0 : 1,
+                      maximum: _kind == TokoKind.retur ? _limit : null,
+                    ),
+                  if (_kind == TokoKind.receipt) ...[
                     _space,
                     _notes(
                       'Alasan selisih (wajib jika berbeda)',
@@ -985,38 +999,35 @@ class _TokoFormState extends State<_TokoForm> {
     );
   }
 
-  Widget _quantity(
-    String label,
-    TextEditingController controller,
-    int slot, {
-    int minimum = 0,
-    int? maximum,
-  }) => _fieldLabel(
-    label,
-    TextFormField(
-      key: _fields[slot],
-      controller: controller,
-      focusNode: _focus[slot],
-      keyboardType: TextInputType.number,
-      style: _body(14, color: stoqInk),
-      decoration: _fieldDecoration(
+  Widget _quantity(String label, int slot, {int minimum = 0, int? maximum}) =>
+      _fieldLabel(
         label,
-        hint: '0',
-      ).copyWith(suffixText: 'unit'),
-      validator: (value) {
-        final amount = _number(value);
-        if (amount == null || amount < minimum) {
-          return minimum == 0
-              ? 'Isi jumlah bulat, minimal 0 unit.'
-              : 'Isi jumlah minimal 1 unit.';
-        }
-        if (maximum != null && amount > maximum) {
-          return 'Maksimal $maximum unit dari kiriman ini.';
-        }
-        return null;
-      },
-    ),
-  );
+        TextFormField(
+          key: _fields[slot],
+          controller: _amounts[slot],
+          focusNode: _focus[slot],
+          keyboardType: TextInputType.number,
+          style: _body(14, color: stoqInk),
+          decoration: _fieldDecoration(
+            label,
+            hint: '0',
+          ).copyWith(suffixText: 'unit'),
+          validator: (value) {
+            final amount = _number(value);
+            if (amount == null || amount < minimum) {
+              return minimum == 0
+                  ? 'Isi jumlah bulat, minimal 0 unit.'
+                  : 'Isi jumlah minimal 1 unit.';
+            }
+            if (maximum != null && amount > maximum) {
+              return _item.$2.isEmpty && _kind == TokoKind.retur
+                  ? 'Maksimal $maximum unit.'
+                  : 'Maksimal $maximum unit dari kiriman ini.';
+            }
+            return null;
+          },
+        ),
+      );
 
   Widget _notes(
     String label,
@@ -1025,9 +1036,9 @@ class _TokoFormState extends State<_TokoForm> {
   ]) => _fieldLabel(
     label,
     TextFormField(
-      key: _fields[2],
+      key: _fields.last,
       controller: _note,
-      focusNode: _focus[2],
+      focusNode: _focus.last,
       minLines: 1,
       maxLines: 4,
       maxLength: 240,

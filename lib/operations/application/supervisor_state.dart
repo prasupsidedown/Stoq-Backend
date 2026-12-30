@@ -1,6 +1,6 @@
 part of 'stock_operations.dart';
 
-class SupervisorState {
+class SupervisorState implements SupervisorView {
   SupervisorState({
     required List<SupervisorReport> reports,
     required List<AuditEntry> audit,
@@ -20,12 +20,18 @@ class SupervisorState {
   final Map<(String, String), int> _stock;
   final SalesJob _deliveryTemplate, _pickupTemplate;
   final Duration _planDelay;
+  @override
   late final reports = UnmodifiableListView(_reports);
   late final audit = UnmodifiableListView(_audit);
   int get stockRevision => _stockRevision;
+  @override
   bool get calculating => _calculating;
+  @override
   bool get calculationFailed => _calculationFailed;
+  @override
   TokoOrder? get failedOrder => _failedOrder;
+  @override
+  String? get failureMessage => null;
 
   int _stockRevision = 0;
   int _nextPlan = 22;
@@ -34,10 +40,24 @@ class SupervisorState {
   bool _calculating = false, _calculationFailed = false;
   TokoOrder? _failedOrder;
 
+  @override
   int get pendingReports =>
       _reports.where((report) => report.status == ReportStatus.pending).length;
+  @override
   DistributionPlan? get pending =>
       _current?.status == PlanStatus.pending ? _current : null;
+  @override
+  List<DistributionPlan> get openPlans => [?pending];
+  @override
+  DistributionPlan latest(DistributionPlan plan) => plan;
+  @override
+  bool isStale(DistributionPlan plan) => plan.revision != _stockRevision;
+  @override
+  String get analysisLabel => pending?.id == 'AI-022' && !_calculating
+      ? 'Analisis 22 Des 2026, 08.30 · Area Sidoarjo'
+      : 'Rencana distribusi · Area Sidoarjo';
+  @override
+  List<PlanFinding> get findings => const [];
   SupervisorReport get latestReport =>
       _reports.where((r) => r.status == ReportStatus.pending).firstOrNull ??
       _reports.first;
@@ -47,9 +67,77 @@ class SupervisorState {
       (_stock[(warehouse, tea)] ?? 0) +
       (_stock[(warehouse, coffee)] ?? 0);
   int get storeUnits => 220 + (_stock[(immortalStore, bottledCoffee)] ?? 0);
+  @override
   int get total => warehouseUnits + 96 + storeUnits;
   int get lowStock =>
       _reports.firstWhere((report) => report.id == 'LPR-021').actual;
+  @override
+  int get openRequests => 6;
+  @override
+  int get returnUnits => 4;
+  @override
+  String get updatedLabel => _stockRevision == 0
+      ? 'Terakhir diperbarui 22 Des 2026, 08.15'
+      : 'Termasuk laporan yang divalidasi di sesi demo.';
+  @override
+  List<StockLocation> get locations => [
+    StockLocation(
+      StockPlace.warehouse,
+      warehouse,
+      'Persediaan pusat distribusi',
+      warehouseUnits,
+    ),
+    const StockLocation(
+      StockPlace.sales,
+      'Tim Sales',
+      'Stok dibawa tim lapangan',
+      96,
+    ),
+    StockLocation(
+      StockPlace.stores,
+      'Toko mitra',
+      'Stok tercatat di 8 toko',
+      storeUnits,
+    ),
+  ];
+  @override
+  List<StockAlert> get alerts => [
+    StockAlert(
+      immortalStore,
+      'Stok rendah',
+      '$bottledCoffee tersisa $lowStock unit. Batas minimum 12 unit.',
+    ),
+  ];
+  @override
+  List<FieldTask> get fieldTasks => const [
+    FieldTask('Raka Pratama', 'Kirim · Toko Immortal', '09.00–11.00'),
+    FieldTask('Nadia Putri', 'Kunjungan · Toko Mekar', 'Selesai'),
+    FieldTask('Dimas Satria', 'Ambil retur · Toko Mexico', '13.00–15.00'),
+  ];
+  @override
+  List<(String, List<AuditEntry>)> get auditGroups => [
+    (
+      'Sesi demo ini',
+      [
+        for (final entry in _audit)
+          if (!entry.history && entry.time == null) entry,
+      ],
+    ),
+    (
+      '22 Desember 2026',
+      [
+        for (final entry in _audit)
+          if (!entry.history && entry.time != null) entry,
+      ],
+    ),
+    (
+      '21 Desember 2026',
+      [
+        for (final entry in _audit)
+          if (entry.history) entry,
+      ],
+    ),
+  ];
 
   SupervisorReport? _submitStock(
     String location,
@@ -92,6 +180,7 @@ class SupervisorState {
       actual,
       note,
       photos: photos,
+      reporter: 'Raka Pratama',
     );
     _reports.insert(0, report);
     return report;
@@ -199,57 +288,69 @@ class SupervisorState {
       return null;
     }
     _nextPlan++;
-    final plan = DistributionPlan(id, _stockRevision, [
-      if (order != null)
-        SalesJob(
-          '$id-01',
-          order.retur ? 'Pengambilan Retur' : 'Pengiriman Barang',
-          immortalStore,
-          _deliveryTemplate.address,
-          _deliveryTemplate.time,
-          {order.product: allocated},
-          planId: id,
-          origin: order.retur ? immortalStore : warehouse,
-          pickupJob: order.retur,
-          order: order,
-        )
-      else ...[
-        SalesJob(
-          '$id-01',
-          'Pengiriman Barang',
-          immortalStore,
-          _deliveryTemplate.address,
-          _deliveryTemplate.time,
-          {
-            if (teaUnits > 0) tea: teaUnits,
-            if (coffeeUnits > 0) coffee: coffeeUnits,
-          },
-          planId: id,
-          origin: warehouse,
-        ),
-        SalesJob(
-          '$id-02',
-          'Realokasi Stok',
-          'Toko Mekar',
-          'Toko Mekar, Sidoarjo',
-          '11.00–12.00',
-          const {tea: 8},
-          planId: id,
-          origin: 'Toko Sejahtera',
-        ),
-        SalesJob(
-          '$id-03',
-          'Pengambilan Retur',
-          mexicoStore,
-          _pickupTemplate.address,
-          _pickupTemplate.time,
-          _pickupTemplate.items,
-          planId: id,
-          origin: mexicoStore,
-          pickupJob: true,
-        ),
+    final plan = DistributionPlan(
+      id,
+      _stockRevision,
+      [
+        if (order != null)
+          SalesJob(
+            '$id-01',
+            order.retur ? 'Pengambilan Retur' : 'Pengiriman Barang',
+            immortalStore,
+            _deliveryTemplate.address,
+            _deliveryTemplate.time,
+            {order.product: allocated},
+            planId: id,
+            origin: order.retur ? immortalStore : warehouse,
+            pickupJob: order.retur,
+            order: order,
+            sales: 'Raka Pratama',
+            returnReason: _pickupTemplate.returnReason,
+          )
+        else ...[
+          SalesJob(
+            '$id-01',
+            'Pengiriman Barang',
+            immortalStore,
+            _deliveryTemplate.address,
+            _deliveryTemplate.time,
+            {
+              if (teaUnits > 0) tea: teaUnits,
+              if (coffeeUnits > 0) coffee: coffeeUnits,
+            },
+            planId: id,
+            origin: warehouse,
+            sales: 'Raka Pratama',
+          ),
+          SalesJob(
+            '$id-02',
+            'Realokasi Stok',
+            'Toko Mekar',
+            'Toko Mekar, Sidoarjo',
+            '11.00–12.00',
+            const {tea: 8},
+            planId: id,
+            origin: 'Toko Sejahtera',
+            sales: 'Nadia Putri',
+          ),
+          SalesJob(
+            '$id-03',
+            'Pengambilan Retur',
+            mexicoStore,
+            _pickupTemplate.address,
+            _pickupTemplate.time,
+            _pickupTemplate.items,
+            planId: id,
+            origin: mexicoStore,
+            pickupJob: true,
+            sales: 'Dimas Satria',
+            returnReason: _pickupTemplate.returnReason,
+          ),
+        ],
       ],
-    ]);
+      route: 'Rute Waru',
+      date: '22 Desember 2026',
+    );
     _current = plan;
     _audit.insert(
       0,

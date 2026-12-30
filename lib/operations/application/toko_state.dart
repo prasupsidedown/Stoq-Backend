@@ -1,6 +1,6 @@
 part of 'stock_operations.dart';
 
-class TokoState {
+class TokoState implements TokoView {
   TokoState({
     required Map<String, int> stock,
     required Map<ReturnItem, int> returnable,
@@ -15,13 +15,22 @@ class TokoState {
   final Map<String, int> _stock;
   final Map<ReturnItem, int> _returnable;
   final List<TokoEntry> _requests, _history;
+  @override
   final Map<String, int> manifest;
+  @override
   late final stock = UnmodifiableMapView(_stock);
+  @override
   late final returnable = UnmodifiableMapView(_returnable);
+  @override
   late final requests = UnmodifiableListView(_requests);
+  @override
   late final history = UnmodifiableListView(_history);
+  @override
   late final orders = UnmodifiableListView(_orders);
+  @override
   TokoEntry? get receipt => _receipt;
+  @override
+  Iterable<String> get catalog => {..._stock.keys, coffee, tea};
 
   int _nextRequest = 13;
   int _nextReturn = 4;
@@ -30,8 +39,13 @@ class TokoState {
   final _orders = <TokoOrder>[];
   TokoEntry? _receipt;
 
+  @override
   int get totalStock => _stock.values.fold(0, (sum, count) => sum + count);
-  int get lowStock => _stock.values.where((count) => count < 10).length;
+  @override
+  bool isLow(String product) => (_stock[product] ?? 0) < 10;
+  @override
+  int get lowStock => _stock.keys.where(isLow).length;
+  @override
   int get activeRequests => _requests.where((entry) => entry.pending).length;
 
   void _updateOrder(TokoOrder order, String status, {String? note}) {

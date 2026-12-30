@@ -1,6 +1,5 @@
 part of '../dashboard_screen.dart';
 
-const _salesRole = 'Sales · Rute Waru';
 const _salesTabs = [_Tab.home, _Tab.tasks, _Tab.boxes, _Tab.history];
 const _mint = (Color(0xFFC9EFDD), Color(0xFF13533B));
 const _mutedMint = (Color(0xFFDDEEE7), Color(0xFF26473C));
@@ -18,6 +17,7 @@ extension _SalesJobPresentation on SalesJob {
 }
 
 _FieldPage _salesPage({
+  required WorkspaceInfo info,
   required String title,
   required String subtitle,
   required _Tab active,
@@ -26,12 +26,13 @@ _FieldPage _salesPage({
   bool back = true,
   required List<Widget> children,
 }) => _FieldPage(
+  info: info,
   title: title,
   subtitle: subtitle,
   active: active,
   onTab: onTab,
   tabs: _salesTabs,
-  roleLabel: _salesRole,
+  roleLabel: info.salesRole,
   backIcon: 'stoq-sales-back',
   back: back,
   action: action,
@@ -74,7 +75,9 @@ extension _SalesPages on _DashboardScreenState {
           ),
           _smallSpace,
           LinearProgressIndicator(
-            value: _salesData.completedCount / _salesData.taskCount,
+            value: _salesData.taskCount == 0
+                ? 0
+                : _salesData.completedCount / _salesData.taskCount,
             minHeight: 8,
             color: stoqLime,
             backgroundColor: const Color(0xFF43594F),
@@ -93,10 +96,15 @@ extension _SalesPages on _DashboardScreenState {
     if (_salesData.next case final job?)
       _salesTaskCard(job, compact: true)
     else
-      const _TokoCard(
-        'Tugas rute ini selesai',
-        'Buka riwayat untuk melihat penyerahan dan pengambilan yang telah dicatat.',
-      ),
+      _salesData.completedCount == 0
+          ? const _TokoCard(
+              'Belum ada tugas',
+              'Tugas muncul setelah Supervisor menyetujui rencana distribusi.',
+            )
+          : const _TokoCard(
+              'Tugas rute ini selesai',
+              'Buka riwayat untuk melihat penyerahan dan pengambilan yang telah dicatat.',
+            ),
     _space,
     const _SectionTitle('Akses cepat'),
     _smallSpace,
@@ -123,10 +131,10 @@ extension _SalesPages on _DashboardScreenState {
     if (_tab != _Tab.tasks) return 'Lihat aktivitas lapangan yang tercatat.';
     final pending = _readFor(_Tab.tasks)?.hasCache == false
         ? 0
-        : _salesData.jobs.length - _salesData.completed.length;
+        : _salesData.openCount;
     return pending == 0
-        ? 'Tugas hari ini · Rute Waru'
-        : '$pending tugas untuk Rute Waru, disetujui supervisor.';
+        ? 'Tugas hari ini · ${_info.route}'
+        : '$pending tugas untuk ${_info.route}, disetujui supervisor.';
   }
 
   void _goSalesTab(_Tab tab) {
@@ -145,8 +153,11 @@ extension _SalesPages on _DashboardScreenState {
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (page) => _SalesStockReport(
-            takeFault: _workspace.takeReportFault,
-            simulateSave: _workspace.simulateReportSave,
+            info: _info,
+            locations: _salesData.stockLocations,
+            stockAt: _operations.stockAt,
+            takeFault: () => _demo?.takeReportFault() ?? DemoScenario.normal,
+            simulateSave: _demo?.simulateReportSave ?? false,
             stock: _salesData.stock,
             revision: revision,
             revisions: _spv.reports
@@ -154,18 +165,19 @@ extension _SalesPages on _DashboardScreenState {
                 .toList(),
             onRevise: _openSalesStock,
             onTab: _goSalesTab,
-            onSave: (location, product, units, note, photos) {
-              SalesActivity? entry;
-              _updateDashboard(
-                () => entry = _operations.submitStock(
-                  location,
-                  product,
-                  units,
-                  note,
-                  photos,
-                  revision: revision,
-                ),
+            onSave: (location, product, units, note, photos) async {
+              final pending = _operations.submitStock(
+                location,
+                product,
+                units,
+                note,
+                photos,
+                revision: revision,
               );
+              final entry = pending is Future<SalesActivity?>
+                  ? await pending
+                  : pending;
+              if (mounted) _updateDashboard(() {});
               return entry;
             },
             onSaved: (entry) => Navigator.of(page).pushReplacement<void, void>(
@@ -175,17 +187,20 @@ extension _SalesPages on _DashboardScreenState {
         ),
       );
 
-  void _saveSales(BuildContext from, SalesActivity? Function() save) {
-    SalesActivity? entry;
-    _updateDashboard(() => entry = save());
-    final result = entry;
+  Future<bool> _saveSales(
+    BuildContext from,
+    FutureOr<SalesActivity?> Function() save,
+  ) async {
+    final (saved, result) = await _perform(save);
+    if (!saved || !mounted || !from.mounted) return saved;
     if (result == null) {
       Navigator.of(from).pop();
-      return;
+    } else {
+      Navigator.of(from).pushReplacement<void, void>(
+        MaterialPageRoute(builder: (_) => _salesResult(result)),
+      );
     }
-    Navigator.of(from).pushReplacement<void, void>(
-      MaterialPageRoute(builder: (_) => _salesResult(result)),
-    );
+    return true;
   }
 
   Widget _salesHomeAction() {
@@ -198,10 +213,12 @@ extension _SalesPages on _DashboardScreenState {
   void _openSalesVisit() => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (page) => _SalesVisit(
+        info: _info,
+        stores: _salesData.visitStores,
         onTab: _goSalesTab,
-        onSave: (store, result, time, note) => _saveSales(
+        onSave: (store, result, time, note, at) => _saveSales(
           page,
-          () => _operations.recordVisit(store, result, time, note),
+          () => _operations.recordVisit(store, result, time, note, at: at),
         ),
       ),
     ),
@@ -228,7 +245,7 @@ extension _SalesPages on _DashboardScreenState {
     bool compact = false,
     bool disabled = false,
   }) {
-    final done = _salesData.completed[job];
+    final done = _salesData.resultOf(job);
     return _SalesPanel(
       children: [
         _salesPair(job.title, _Tag(job.time, _mutedMint), strong: true),
@@ -277,7 +294,7 @@ extension _SalesPages on _DashboardScreenState {
   }
 
   void _openSalesJob(SalesJob job) {
-    if (_salesData.completed[job] case final entry?) {
+    if (_salesData.resultOf(job) case final entry?) {
       _openSalesActivity(entry, _Tab.tasks);
       return;
     }
@@ -285,9 +302,11 @@ extension _SalesPages on _DashboardScreenState {
       MaterialPageRoute(
         builder: (pageContext) {
           ModalRoute.isCurrentOf(pageContext);
-          final done = _salesData.completed[job];
+          final current = _salesData.latest(job);
+          final done = _salesData.resultOf(job);
           final delivery = job.deliveryJob;
           return _salesPage(
+            info: _info,
             title: job.title,
             subtitle: delivery
                 ? 'Periksa muatan, lalu laporkan barang yang diserahkan.'
@@ -295,7 +314,15 @@ extension _SalesPages on _DashboardScreenState {
             active: _Tab.tasks,
             onTab: _goSalesTab,
             action: done == null
-                ? _action(job.confirm, () => _salesConfirmJob(pageContext, job))
+                ? current.canStart
+                      ? _action(
+                          'Mulai antar',
+                          () => _startJob(pageContext, current),
+                        )
+                      : _action(
+                          job.confirm,
+                          () => _salesConfirmJob(pageContext, job),
+                        )
                 : _action(
                     'Lihat bukti',
                     () => _openSalesActivity(done, _Tab.tasks),
@@ -305,7 +332,10 @@ extension _SalesPages on _DashboardScreenState {
                 children: [
                   _salesPair(
                     job.id,
-                    _Tag(done?.status ?? 'Disetujui SPV', _mint),
+                    _Tag(
+                      done?.status ?? current.progress,
+                      done?.unsuccessful ?? false ? _amber : _mint,
+                    ),
                     strong: true,
                   ),
                   const SizedBox(height: 12),
@@ -320,7 +350,11 @@ extension _SalesPages on _DashboardScreenState {
                   _salesPair(
                     'Jadwal',
                     Text(
-                      '22 Des · ${job.time}',
+                      job.date == null
+                          ? '22 Des · ${job.time}'
+                          : job.time.contains(job.date!)
+                          ? job.time
+                          : '${job.date} · ${job.time}',
                       textAlign: TextAlign.end,
                       style: _body(14, color: stoqInk, bold: true),
                     ),
@@ -355,7 +389,9 @@ extension _SalesPages on _DashboardScreenState {
                       child: _salesPair(
                         delivery ? 'Total muatan' : 'Alasan retur',
                         Text(
-                          delivery ? '${job.units} unit' : 'Kemasan penyok',
+                          delivery
+                              ? '${job.units} unit'
+                              : job.returnReason ?? 'Tidak dicatat',
                           textAlign: TextAlign.end,
                           style: _body(14, color: stoqInk, bold: true),
                         ),
@@ -371,15 +407,33 @@ extension _SalesPages on _DashboardScreenState {
     );
   }
 
+  /// Stok pindah ke bawaan sales sebelum penyerahan bisa dicatat.
+  Future<void> _startJob(BuildContext page, SalesJob job) async {
+    final ok = await _salesConfirmation(
+      page,
+      title: 'Mulai antar barang?',
+      detail:
+          '${job.units} unit dari ${job.origin} akan tercatat sebagai stok yang kamu bawa.',
+      label: 'Mulai antar',
+    );
+    if (ok != true || !mounted) return;
+    final (started, _) = await _perform(() => _operations.startJob(job));
+    if (started && mounted && page.mounted) _salesConfirmJob(page, job);
+  }
+
   void _salesConfirmJob(BuildContext from, SalesJob job) {
     Navigator.of(from).push<void>(
       MaterialPageRoute(
         builder: (page) => _SalesJobForm(
+          info: _info,
           job: job,
           onTab: _goSalesTab,
-          onSave: (counts, note) {
-            if (_salesData.completed.containsKey(job)) return;
-            _saveSales(page, () => _operations.recordJob(job, counts, note));
+          onSave: (counts, note) async {
+            if (_salesData.resultOf(job) != null) return true;
+            return _saveSales(
+              page,
+              () => _operations.recordJob(job, counts, note),
+            );
           },
         ),
       ),
@@ -388,32 +442,22 @@ extension _SalesPages on _DashboardScreenState {
 
   List<Widget> _salesHistory() => [
     if (_salesData.recent.isEmpty)
-      const _TokoCard(
-        'Belum ada aktivitas sesi ini',
-        'Aktivitas yang dicatat di demo muncul di sini.',
-      )
-    else ...[
-      const _SectionTitle('Sesi demo ini'),
-      _smallSpace,
-      for (final activity in _salesData.recent) ...[
-        _salesActivityRow(activity),
+      _TokoCard(
+        _demo == null ? 'Belum ada aktivitas' : 'Belum ada aktivitas sesi ini',
+        _demo == null
+            ? 'Tugas, kunjungan, dan laporan stok yang kamu catat muncul di sini.'
+            : 'Aktivitas yang dicatat di demo muncul di sini.',
+      ),
+    for (final (day, activities) in _salesData.history)
+      if (activities.isNotEmpty) ...[
+        _SectionTitle(day),
+        _smallSpace,
+        for (final activity in activities) ...[
+          _salesActivityRow(activity),
+          _smallSpace,
+        ],
         _smallSpace,
       ],
-    ],
-    _smallSpace,
-    const _SectionTitle('Senin, 21 Desember'),
-    _smallSpace,
-    _salesActivityRow(
-      const SalesActivity(
-        'Distribusi rute Waru',
-        'Penugasan AI Agent',
-        'Disetujui',
-        'Rute Waru · 21 Desember',
-        'Persetujuan penugasan',
-        '08.00 · Penugasan AI Agent',
-        'Rute Waru telah disetujui Supervisor dalam data contoh.',
-      ),
-    ),
   ];
 
   Widget _salesActivityRow(SalesActivity entry) => StoqSurface(
@@ -437,6 +481,7 @@ extension _SalesPages on _DashboardScreenState {
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => _salesPage(
+            info: _info,
             title: entry.resultTitle,
             subtitle: entry.reference,
             active: tab,
@@ -454,6 +499,7 @@ extension _SalesPages on _DashboardScreenState {
       );
 
   Widget _salesResult(SalesActivity entry) => _salesPage(
+    info: _info,
     title: entry.resultTitle,
     subtitle: entry.reference,
     active: _Tab.history,
@@ -541,13 +587,17 @@ Widget _salesPair(
 
 class _SalesJobForm extends StatefulWidget {
   const _SalesJobForm({
+    required this.info,
     required this.job,
     required this.onTab,
     required this.onSave,
   });
+  final WorkspaceInfo info;
   final SalesJob job;
   final ValueChanged<_Tab> onTab;
-  final void Function(List<int> counts, String note) onSave;
+
+  /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
+  final Future<bool> Function(List<int> counts, String note) onSave;
 
   @override
   State<_SalesJobForm> createState() => _SalesJobFormState();
@@ -597,7 +647,8 @@ class _SalesJobFormState extends State<_SalesJobForm> {
     );
     if (!mounted) return;
     if (ok == true) {
-      widget.onSave(counts, note);
+      final saved = await widget.onSave(counts, note);
+      if (!saved && mounted) setState(() => _confirming = false);
     } else {
       setState(() => _confirming = false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -610,6 +661,7 @@ class _SalesJobFormState extends State<_SalesJobForm> {
   Widget build(BuildContext context) {
     final job = widget.job;
     return _salesPage(
+      info: widget.info,
       title: job.formTitle,
       subtitle: job.deliveryJob
           ? 'Masukkan jumlah yang diserahkan ke toko.'

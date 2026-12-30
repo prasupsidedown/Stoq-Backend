@@ -4,15 +4,14 @@ import 'package:file_selector/file_selector.dart';
 
 import '../domain/sales_activity.dart';
 
-const _photoSize = 5 * 1024 * 1024;
-
-Future<SalesPhoto> readSalesPhoto(XFile file) async {
-  if (await file.length() > _photoSize) {
-    throw const FormatException('Foto melebihi 5 MB.');
+Future<SalesPhoto> readSalesPhoto(XFile file, {int maxMb = 5}) async {
+  final limit = maxMb * 1024 * 1024;
+  if (await file.length() > limit) {
+    throw FormatException('Foto melebihi $maxMb MB.');
   }
   final bytes = await file.readAsBytes();
-  if (bytes.length > _photoSize) {
-    throw const FormatException('Foto melebihi 5 MB.');
+  if (bytes.length > limit) {
+    throw FormatException('Foto melebihi $maxMb MB.');
   }
   final png =
       bytes.length >= 8 &&

@@ -1,12 +1,12 @@
 part of '../dashboard_screen.dart';
 
-const _carriedStock = 'Stok bawaan · Rute Waru';
-const _salesLocations = [_carriedStock, 'Gudang distributor'];
-const _salesProducts = [tea, coffee];
 const _photoLimit = 3;
 
 class _SalesStockReport extends StatefulWidget {
   const _SalesStockReport({
+    required this.info,
+    required this.locations,
+    required this.stockAt,
     required this.stock,
     required this.onTab,
     required this.onSave,
@@ -18,6 +18,9 @@ class _SalesStockReport extends StatefulWidget {
     this.revision,
   });
 
+  final WorkspaceInfo info;
+  final List<String> locations;
+  final FutureOr<Map<String, int?>> Function(String location) stockAt;
   final Map<(String, String), int> stock;
   final ValueChanged<_Tab> onTab;
   final SupervisorReport? revision;
@@ -26,7 +29,7 @@ class _SalesStockReport extends StatefulWidget {
   final ValueChanged<SalesActivity> onSaved;
   final DemoScenario Function() takeFault;
   final bool simulateSave;
-  final SalesActivity? Function(
+  final Future<SalesActivity?> Function(
     String location,
     String product,
     int units,
@@ -44,8 +47,11 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   final _photos = <SalesPhoto>[];
-  String _location = _salesLocations.first;
-  String _product = _salesProducts.first;
+  late String _location = widget.locations.first;
+  Map<String, int?> _products = const {};
+  String? _product;
+  bool _loadingProducts = false;
+  String? _productError;
   String? _photoFeedback;
   bool _picking = false, _saving = false;
   String? _saveError;
@@ -61,7 +67,42 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       _note.text = report.note;
       _photos.addAll(report.photos);
     }
+    _loadProducts();
   }
+
+  Future<void> _loadProducts() async {
+    final location = _location;
+    _productError = null;
+    final pending = widget.stockAt(location);
+    if (pending is! Future<Map<String, int?>>) {
+      _products = pending;
+      _product ??= pending.keys.firstOrNull;
+      return;
+    }
+    _loadingProducts = true;
+    try {
+      final products = await pending;
+      if (!mounted || location != _location) return;
+      setState(() {
+        _products = products;
+        _product ??= products.keys.firstOrNull;
+        _loadingProducts = false;
+      });
+    } on OperationException catch (error) {
+      if (!mounted || location != _location) return;
+      setState(() {
+        _productError = error.message;
+        _loadingProducts = false;
+      });
+    }
+  }
+
+  void _selectLocation(String location) => setState(() {
+    _location = location;
+    _products = const {};
+    _product = null;
+    _loadProducts();
+  });
 
   @override
   void dispose() {
@@ -82,9 +123,9 @@ class _SalesStockReportState extends State<_SalesStockReport> {
         _saving) {
       return;
     }
-    final location = _location,
-        product = _product,
-        units = _salesInteger(_amount.text)!;
+    final product = _product;
+    if (product == null) return;
+    final location = _location, units = _salesInteger(_amount.text)!;
     final note = _note.text.trim();
     final photos = List<SalesPhoto>.unmodifiable(_photos);
     setState(() {
@@ -106,7 +147,18 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       });
       return;
     }
-    final entry = widget.onSave(location, product, units, note, photos);
+    final SalesActivity? entry;
+    try {
+      entry = await widget.onSave(location, product, units, note, photos);
+    } on OperationException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = '${error.message} Isi laporan masih ada.';
+      });
+      return;
+    }
+    if (!mounted) return;
     if (entry != null && fault != DemoScenario.saveUncertain) {
       widget.onSaved(entry);
       return;
@@ -153,7 +205,9 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       for (final file in selected.take(capacity)) {
         if (!mounted) return;
         try {
-          added.add(await readSalesPhoto(file));
+          added.add(
+            await readSalesPhoto(file, maxMb: widget.info.photoLimitMb),
+          );
         } on FormatException catch (error) {
           feedback = error.message;
         } catch (_) {
@@ -179,10 +233,11 @@ class _SalesStockReportState extends State<_SalesStockReport> {
 
   @override
   Widget build(BuildContext context) {
-    final last = widget.stock[(_location, _product)];
+    final last = _products[_product];
     final revision = widget.revision;
     final locked = _saving || _committed != null;
     return _salesPage(
+      info: widget.info,
       title: revision == null ? 'Laporan Stok' : 'Perbaiki Laporan Stok',
       subtitle: revision?.reference ?? 'Perbarui jumlah stok yang kamu bawa.',
       active: _Tab.boxes,
@@ -209,7 +264,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
               : revision == null
               ? 'Simpan laporan'
               : 'Kirim ulang laporan',
-          _picking || _saving ? null : _submit,
+          _picking || _saving || _product == null ? null : _submit,
         ),
       ]),
       children: [
@@ -238,9 +293,9 @@ class _SalesStockReportState extends State<_SalesStockReport> {
                   if (revision == null)
                     _salesDropdown(
                       'Lokasi stok',
-                      _salesLocations,
+                      widget.locations,
                       _location,
-                      (value) => setState(() => _location = value),
+                      _selectLocation,
                     )
                   else
                     _SalesField(
@@ -248,15 +303,42 @@ class _SalesStockReportState extends State<_SalesStockReport> {
                       child: _salesReadOnly(_location),
                     ),
                   const SizedBox(height: 12),
-                  if (revision == null)
-                    _salesDropdown(
+                  if (revision != null)
+                    _SalesField(
                       'Produk',
-                      _salesProducts,
-                      _product,
-                      (value) => setState(() => _product = value),
+                      child: _salesReadOnly(revision.product),
+                    )
+                  else if (_loadingProducts)
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Memuat produk',
+                    )
+                  else if (_productError case final message?) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        message,
+                        style: _body(13, color: const Color(0xFF852421)),
+                      ),
+                    ),
+                    _smallSpace,
+                    _action(
+                      'Muat ulang produk',
+                      () => setState(() => _loadProducts()),
+                      primary: false,
+                    ),
+                  ] else if (_products.isEmpty)
+                    _SalesField(
+                      'Produk',
+                      child: _salesReadOnly('Belum ada produk di lokasi ini.'),
                     )
                   else
-                    _SalesField('Produk', child: _salesReadOnly(_product)),
+                    _salesDropdown(
+                      'Produk',
+                      _products.keys.toList(),
+                      _product,
+                      (value) => setState(() => _product = value),
+                      fieldKey: ValueKey(_location),
+                    ),
                   const SizedBox(height: 12),
                   _SalesField(
                     'Stok aktual (unit)',
@@ -283,7 +365,10 @@ class _SalesStockReportState extends State<_SalesStockReport> {
                   ),
                   if (last != null) ...[
                     const SizedBox(height: 4),
-                    Text('Laporan terakhir: $last unit', style: _body(12)),
+                    Text(
+                      '${widget.info.demo ? 'Laporan terakhir' : 'Tercatat di sistem'}: $last unit',
+                      style: _body(12),
+                    ),
                   ],
                   const SizedBox(height: 12),
                   _salesNotes(
@@ -354,7 +439,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
                   ],
                   const SizedBox(height: 6),
                   Text(
-                    'JPG/PNG, maks. 5 MB per foto. Foto tidak diunggah di mode demo.',
+                    'JPG/PNG, maks. ${widget.info.photoLimitMb} MB per foto.${widget.info.demo ? ' Foto tidak diunggah di mode demo.' : ''}',
                     style: _body(12),
                   ),
                 ],
@@ -385,9 +470,11 @@ Widget _salesDropdown(
   String? value,
   ValueChanged<String> onChanged, {
   String? hint,
+  Key? fieldKey,
 }) => _SalesField(
   label,
   child: DropdownButtonFormField<String>(
+    key: fieldKey,
     initialValue: value,
     hint: hint == null ? null : Text(hint, style: _body(14)),
     isExpanded: true,
@@ -428,10 +515,25 @@ Widget _salesDropdown(
 );
 
 class _SalesVisit extends StatefulWidget {
-  const _SalesVisit({required this.onTab, required this.onSave});
+  const _SalesVisit({
+    required this.info,
+    required this.stores,
+    required this.onTab,
+    required this.onSave,
+  });
 
+  final WorkspaceInfo info;
+  final List<String> stores;
   final ValueChanged<_Tab> onTab;
-  final void Function(String store, String result, String time, String note)
+
+  /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
+  final Future<bool> Function(
+    String store,
+    String result,
+    String time,
+    String note,
+    DateTime at,
+  )
   onSave;
 
   @override
@@ -439,30 +541,15 @@ class _SalesVisit extends StatefulWidget {
 }
 
 class _SalesVisitState extends State<_SalesVisit> {
-  static const _stores = ['Toko Awas Ombak', 'Toko Immortal', 'Toko Mexico'];
   static const _outcomes = [
     'Bertemu penanggung jawab toko',
     'Toko tutup',
     'Perlu kunjungan ulang',
   ];
-  static const _months = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
   final _form = GlobalKey<FormState>();
   final _note = TextEditingController();
   final _time = DateTime.now();
-  String _store = _stores.first;
+  late String? _store = widget.stores.firstOrNull;
   String? _outcome;
   bool _saving = false;
 
@@ -472,8 +559,7 @@ class _SalesVisitState extends State<_SalesVisit> {
     super.dispose();
   }
 
-  String get _timestamp =>
-      '${_time.day} ${_months[_time.month - 1]} ${_time.year}, ${_time.hour.toString().padLeft(2, '0')}.${_time.minute.toString().padLeft(2, '0')}';
+  String get _timestamp => '${fullDate(toWib(_time))}, ${clock(toWib(_time))}';
 
   Future<void> _submit() async {
     if (_saving || !await _validateSalesForm(_form) || !mounted || _saving) {
@@ -481,11 +567,19 @@ class _SalesVisitState extends State<_SalesVisit> {
     }
     setState(() => _saving = true);
     FocusScope.of(context).unfocus();
-    widget.onSave(_store, _outcome!, _timestamp, _note.text.trim());
+    final saved = await widget.onSave(
+      _store!,
+      _outcome!,
+      _timestamp,
+      _note.text.trim(),
+      _time,
+    );
+    if (!saved && mounted) setState(() => _saving = false);
   }
 
   @override
   Widget build(BuildContext context) => _salesPage(
+    info: widget.info,
     title: 'Kunjungan Toko',
     subtitle: 'Catat hasil kunjungan ke toko mitra.',
     active: _Tab.tasks,
@@ -498,7 +592,7 @@ class _SalesVisitState extends State<_SalesVisit> {
           children: [
             _salesDropdown(
               'Toko',
-              _stores,
+              widget.stores,
               _store,
               (value) => setState(() => _store = value),
             ),

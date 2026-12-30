@@ -65,6 +65,8 @@ StockOperations createDemoOperations({
         12,
         4,
         'Delapan unit terjual sejak kunjungan sebelumnya. Stok fisik dihitung bersama penjaga toko.',
+        reporter: 'Raka Pratama',
+        time: '22 Des 2026, 08.15',
       ),
     ],
     audit: empty
@@ -118,4 +120,5 @@ const _pickupTemplate = SalesJob(
   '13.00–15.00',
   {tea: 4},
   pickupJob: true,
+  returnReason: 'Kemasan penyok',
 );
