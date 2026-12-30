@@ -19,17 +19,30 @@ Alur uji singkat: Toko membuat permintaan **Kopi Sachet 20 g** → Supervisor me
 
 ## Menjalankan dengan API
 
-Jalankan backend sesuai [README-nya](../backend/README.md). Salin [`.env.example`](.env.example) menjadi `.env`, isi nilainya, lalu:
+Salin [`.env.example`](.env.example) menjadi `.env` dan isi kata sandi akun demo. Alamat bawaannya server Render (`https://stoq-api-rkdd.onrender.com`), jadi backend tidak perlu dijalankan sendiri. Lalu:
 
 ```sh
 flutter run -d chrome --web-port 8080 --dart-define-from-file=.env
 ```
 
 - **Web:** origin aplikasi harus ada di `CORS_ORIGINS` backend, misalnya `["http://localhost:8080"]`. Karena itu portnya dibuat tetap.
-- **Emulator Android:** pakai `http://10.0.2.2:8000`. Untuk HP, pakai alamat HTTPS yang bisa dijangkau dari HP.
+- **HP dan emulator Android:** alamat Render bisa langsung dipakai. Untuk backend lokal dari emulator, pakai `http://10.0.2.2:8000`.
 - **Tanpa `STOQ_API_URL`** aplikasi berjalan dalam mode demo.
 
 Masuk dengan akun demo dari backend. Kartu di layar masuk mengisi email dan kata sandi dari `STOQ_DEMO_PASSWORD`, yang nilainya sama dengan `SEED_PASSWORD` di `.env` backend. Bila kosong, kartu hanya mengisi email. Nilai itu bisa dibaca dari aplikasi hasil build, jadi jangan diisi untuk rilis publik. Tampilan mengikuti peran akun, bukan kartu yang dipilih. Token disimpan di memori, jadi pengguna masuk lagi setelah aplikasi ditutup.
+
+## Membuat APK
+
+Isi `.env` seperti di atas, lalu di PowerShell:
+
+```powershell
+flutter build apk --release --target-platform android-arm,android-arm64 --dart-define-from-file=.env
+```
+
+Hasilnya `build/app/outputs/flutter-apk/app-release.apk`, untuk HP ARM 32 dan 64 bit. Kata sandi akun demo ikut tersimpan di dalam APK.
+
+- **Flutter 3.50:** tambahkan `--android-skip-build-dependency-validation`, karena versi Gradle, plugin Android, dan Kotlin di proyek ini lebih rendah dari syaratnya.
+- **Proyek dan cache Pub di drive berbeda (Windows):** jalankan dulu `$env:GRADLE_OPTS = "-Dorg.gradle.project.kotlin.incremental=false"`.
 
 ## Struktur kode
 

@@ -303,6 +303,72 @@ void main() {
     }, () => sleepy);
   });
 
+  testWidgets('koneksi putus dan 502 saat server bangun dicoba ulang', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final server = _Server();
+    // Urutan yang teramati di Render: putus, 502 berupa HTML, lalu normal.
+    final failures = <Object>['putus', 'putus', 502, 502];
+    final waking = MockClient((request) async {
+      if (failures.isNotEmpty) {
+        final failure = failures.removeAt(0);
+        if (failure is int) return http.Response('<html></html>', failure);
+        throw http.ClientException('$failure');
+      }
+      if (request.url.path == '/health') return _json({'status': 'ok'});
+      final copy = http.Request(request.method, request.url)
+        ..headers.addAll(request.headers)
+        ..bodyBytes = request.bodyBytes;
+      return http.Response.fromStream(await server.client.send(copy));
+    });
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LoginScreen(serverUrl: _server, serverPassword: 'uji'),
+        ),
+      );
+      await tester.ensureVisible(find.text('Demo Toko'));
+      await tester.tap(find.text('Demo Toko'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Masuk'));
+      await tester.tap(find.text('Masuk'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+      expect(failures, isEmpty);
+      expect(find.textContaining('Toko Melati!'), findsOneWidget);
+      expect(find.text('4 unit'), findsOneWidget);
+    }, () => waking);
+  });
+
+  testWidgets('perangkat offline tetap mendapat pesan yang jelas', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LoginScreen(serverUrl: _server, serverPassword: 'uji'),
+        ),
+      );
+      await tester.ensureVisible(find.text('Demo Toko'));
+      await tester.tap(find.text('Demo Toko'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Masuk'));
+      await tester.tap(find.text('Masuk'));
+      for (var i = 0; i < 18; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.textContaining('Tidak bisa terhubung'), findsOneWidget);
+      expect(find.text('Coba lagi'), findsOneWidget);
+    }, () => MockClient((_) async => throw http.ClientException('offline')));
+  });
+
   testWidgets('toko masuk, meminta barang, dan mencatat penerimaan', (
     tester,
   ) async {

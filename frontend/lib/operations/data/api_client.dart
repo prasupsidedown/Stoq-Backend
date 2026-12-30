@@ -62,14 +62,36 @@ class ApiClient {
 
   Future<Json> login(String email, String password) async {
     _access = _refresh = null;
-    final session =
-        await _call('POST', '/auth/login', {
-              'email': email,
-              'password': password,
-            })
-            as Json;
-    _keep(session);
+    final body = {'email': email, 'password': password};
+    Object? session;
+    try {
+      session = await _call('POST', '/auth/login', body);
+    } on ApiException catch (error) {
+      if (error.code != 'OFFLINE' && !_isGateway(error)) rethrow;
+      await _untilReady();
+      session = await _call('POST', '/auth/login', body);
+    }
+    _keep(session as Json);
     return session['user'] as Json;
+  }
+
+  /// Selama servernya bangun, Render bisa memutus koneksi atau menjawab 502 sebelum API siap.
+  static bool _isGateway(ApiException error) =>
+      const {'HTTP_502', 'HTTP_503', 'HTTP_504'}.contains(error.code);
+
+  /// Menunggu paling lama sekitar satu menit, atau 16 detik bila perangkat memang offline.
+  Future<void> _untilReady() async {
+    for (var tries = 1, offline = 0; ; tries++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      try {
+        await _send('GET', '/health', null, null, null);
+        return;
+      } on ApiException catch (error) {
+        if (error.code == 'OFFLINE') offline++;
+        final waking = error.code == 'OFFLINE' || _isGateway(error);
+        if (!waking || offline >= 8 || tries >= 30) rethrow;
+      }
+    }
   }
 
   /// Token dihapus dulu supaya sesi tetap berakhir walau server tidak terjangkau.
@@ -117,6 +139,11 @@ class ApiClient {
     try {
       return await _send(method, path, body, token, key);
     } on ApiException catch (error) {
+      // Aman diulang: GET tidak mengubah data dan key mencegah pencatatan ganda.
+      if (_isGateway(error) && (method == 'GET' || key != null)) {
+        await _untilReady();
+        return _send(method, path, body, token, key);
+      }
       if (error.code != 'UNAUTHENTICATED' || token == null) rethrow;
       // Permintaan lain mungkin sudah memperbarui token ini.
       if (_access == token) {

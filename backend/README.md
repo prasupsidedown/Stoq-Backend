@@ -34,7 +34,7 @@ Konfigurasinya ada di [../render.yaml](../render.yaml): Docker, region Singapura
    Pemilik repo perlu mengizinkan aplikasi Render di GitHub supaya push ke `main` otomatis di-deploy.
 2. Isi variabel yang diminta dengan nilai dari `.env`. Khusus `DATABASE_URL`, ganti port `5432`
    menjadi `6543` (transaction mode) supaya server dan backend lokal tidak berebut jatah koneksi.
-3. Setelah deploy selesai, buka `https://<nama-layanan>.onrender.com/health`.
+3. Setelah deploy selesai, buka alamat `/health`. Server saat ini: https://stoq-api-rkdd.onrender.com/health.
 
 `SUPABASE_SECRET_KEY` dan `SEED_PASSWORD` hanya dipakai skrip lokal; jangan diisi di Render.
 Migrasi juga tidak dijalankan Render: jalankan `alembic upgrade head` dari lokal sebelum deploy.
