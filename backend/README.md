@@ -26,6 +26,22 @@ Atau dengan Docker: `docker compose up -d --build`.
 
 Dari emulator Android, API di komputer yang sama diakses lewat `http://10.0.2.2:8000`.
 
+## Deploy ke Render
+
+Konfigurasinya ada di [../render.yaml](../render.yaml): Docker, region Singapura, paket gratis.
+
+1. Masuk ke https://dashboard.render.com, pilih **New > Blueprint**, lalu hubungkan repo ini.
+   Pemilik repo perlu mengizinkan aplikasi Render di GitHub supaya push ke `main` otomatis di-deploy.
+2. Isi variabel yang diminta dengan nilai dari `.env`. Khusus `DATABASE_URL`, ganti port `5432`
+   menjadi `6543` (transaction mode) supaya server dan backend lokal tidak berebut jatah koneksi.
+3. Setelah deploy selesai, buka `https://<nama-layanan>.onrender.com/health`.
+
+`SUPABASE_SECRET_KEY` dan `SEED_PASSWORD` hanya dipakai skrip lokal; jangan diisi di Render.
+Migrasi juga tidak dijalankan Render: jalankan `alembic upgrade head` dari lokal sebelum deploy.
+
+Paket gratis tidur setelah 15 menit tanpa permintaan dan butuh sekitar satu menit untuk bangun.
+Buka alamat `/health` beberapa menit sebelum demo.
+
 ## Akun demo
 
 | Role | Email |

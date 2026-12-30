@@ -4,6 +4,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+RUN python -m compileall -q app
 RUN useradd --system --no-create-home stoq
 USER stoq
 EXPOSE 8000

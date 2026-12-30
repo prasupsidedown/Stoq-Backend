@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -295,3 +297,12 @@ def test_analisis_otomatis_setelah_request(
     assert execute("select count(*) from agent_runs where trigger = 'request'") == int(enabled)
     covered = [id_ for p in proposals() for id_ in p["request_ids"]]
     assert covered == ([request.json()["id"]] if enabled else [])
+
+
+def test_server_start_tanpa_memuat_langgraph():
+    """Di hosting gratis, LangGraph menambah belasan detik saat server bangun."""
+    code = "import sys, app.main; print({'langgraph', 'langchain_core'} & set(sys.modules))"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "set()"

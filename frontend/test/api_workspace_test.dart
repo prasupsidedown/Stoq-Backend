@@ -262,6 +262,47 @@ void main() {
     );
   });
 
+  testWidgets('server yang baru bangun ditunggu sampai login selesai', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final server = _Server();
+    final paths = <String>[];
+    Future<void>? waking;
+    final sleepy = MockClient((request) async {
+      paths.add(request.url.path);
+      await (waking ??= Future.delayed(const Duration(seconds: 60)));
+      final copy = http.Request(request.method, request.url)
+        ..headers.addAll(request.headers)
+        ..bodyBytes = request.bodyBytes;
+      return http.Response.fromStream(await server.client.send(copy));
+    });
+    const notice = 'Menyiapkan server';
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LoginScreen(serverUrl: _server, serverPassword: 'uji'),
+        ),
+      );
+      expect(paths, ['/health']);
+      await tester.ensureVisible(find.text('Demo Toko'));
+      await tester.tap(find.text('Demo Toko'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Masuk'));
+      await tester.tap(find.text('Masuk'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining(notice), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.textContaining(notice), findsOneWidget);
+      await tester.pump(const Duration(seconds: 55));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Toko Melati!'), findsOneWidget);
+      expect(find.text('4 unit'), findsOneWidget);
+    }, () => sleepy);
+  });
+
   testWidgets('toko masuk, meminta barang, dan mencatat penerimaan', (
     tester,
   ) async {

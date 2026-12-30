@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from fastapi import BackgroundTasks
-from langgraph.errors import GraphRecursionError
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -14,7 +13,6 @@ from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.errors import AppError, not_found
 from app.models import AgentRun, Route, Store, User
-from app.modules.agent.graph import run_agent
 from app.modules.agent.llm import get_llm
 from app.modules.agent.planner import WIB, build_findings, build_plan, load_state
 from app.modules.agent.schemas import AgentRunOut
@@ -157,9 +155,9 @@ def _explain(exc: Exception) -> tuple[str, str]:
     if isinstance(exc, AppError):
         return exc.code, exc.message
     logger.error("Analisis agent gagal", exc_info=exc)
-    if isinstance(exc, GraphRecursionError):
-        return "MAX_STEPS_REACHED", "Agent tidak selesai dalam batas langkah."
     name = type(exc).__name__
+    if name == "GraphRecursionError":
+        return "MAX_STEPS_REACHED", "Agent tidak selesai dalam batas langkah."
     if "RateLimit" in name:
         return "LLM_RATE_LIMITED", "Kuota LLM sedang habis. Coba lagi nanti."
     if "Timeout" in name:
@@ -168,6 +166,9 @@ def _explain(exc: Exception) -> tuple[str, str]:
 
 
 def _analyze(run: AgentRun, route: Route) -> tuple[str, list[dict]]:
+    # LangGraph berat dimuat, jadi ditunda supaya server cepat bangun dari tidur.
+    from app.modules.agent.graph import run_agent
+
     ctx = Context(run.id, run.organization_id, route.id)
     revising = run.trigger == "revision"
     with Session(get_engine(), expire_on_commit=False) as db, db.begin():

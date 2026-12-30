@@ -9,9 +9,8 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,6 +21,9 @@ from app.models import Proposal, ToolLog
 from app.modules.agent.planner import WIB, State, TaskDraft, build_plan, load_state
 from app.modules.agent.rules import explain
 from app.modules.proposals import service as proposals
+
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
 
 # Skema tool sengaja longgar: provider menolak seluruh jawaban LLM bila satu argumen tidak cocok.
 # Isinya divalidasi di sini supaya LLM menerima pesan error dan bisa memperbaikinya.
@@ -151,7 +153,9 @@ def _apply(state: State, tasks: list[TaskDraft], changes: list[TaskChange]) -> l
     return [task for task in tasks if task.items and id(task) not in removed]
 
 
-def make_tools(ctx: Context) -> list[BaseTool]:
+def make_tools(ctx: Context) -> "list[BaseTool]":
+    from langchain_core.tools import tool
+
     def call(name: str, fn: Callable[[Session, State], dict | list]) -> str:
         """Satu pemanggilan tool = satu transaksi, dicatat ke tool_logs walau gagal."""
         started, error = datetime.now(UTC), None

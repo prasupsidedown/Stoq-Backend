@@ -55,7 +55,8 @@ class _LoginScreenState extends State<LoginScreen> {
   DemoRole _selectedRole = DemoRole.supervisor;
   bool _hidePassword = true;
   bool _credentialsRejected = false, _offline = false, _offlineUsed = false;
-  bool _signingIn = false;
+  bool _signingIn = false, _slow = false;
+  Timer? _slowTimer;
   String? _serverError;
 
   bool get _online => widget.serverUrl.isNotEmpty;
@@ -65,7 +66,14 @@ class _LoginScreenState extends State<LoginScreen> {
       _email.text.trim() == _selectedRole.email;
 
   @override
+  void initState() {
+    super.initState();
+    if (_online) unawaited(ApiClient(widget.serverUrl).wake());
+  }
+
+  @override
   void dispose() {
+    _slowTimer?.cancel();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -74,7 +82,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _signIn() async {
     setState(() {
       _signingIn = true;
-      _offline = false;
+      _offline = _slow = false;
+    });
+    _slowTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _slow = true);
     });
     try {
       final workspace = await ApiWorkspace.login(
@@ -100,6 +111,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _offline = !_credentialsRejected;
         _serverError = error.message;
       });
+    } finally {
+      _slowTimer?.cancel();
     }
   }
 
@@ -308,6 +321,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: _danger,
                                       fontWeight: FontWeight.w600,
                                     ),
+                                  ),
+                                ),
+                              ],
+                              if (_signingIn && _slow) ...[
+                                const SizedBox(height: 12),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: const Text(
+                                    'Menyiapkan server. Ini bisa memakan waktu sekitar satu menit.',
+                                    style: TextStyle(color: _green),
                                   ),
                                 ),
                               ],

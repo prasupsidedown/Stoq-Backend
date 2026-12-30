@@ -35,7 +35,7 @@ class ApiClient {
   ApiClient(
     String baseUrl, {
     http.Client? client,
-    this.timeout = const Duration(seconds: 25),
+    this.timeout = const Duration(seconds: 90),
   }) : _base = Uri.parse(
          baseUrl.endsWith('/')
              ? baseUrl.substring(0, baseUrl.length - 1)
@@ -45,9 +45,20 @@ class ApiClient {
 
   final Uri _base;
   final http.Client _http;
+
+  /// Harus lebih lama dari waktu bangun server gratis di Render, yaitu sekitar satu menit.
   final Duration timeout;
   String? _access, _refresh;
   Future<void>? _refreshing;
+
+  /// Membangunkan server yang tidur. Kegagalannya diabaikan karena login akan melaporkannya.
+  Future<void> wake() async {
+    try {
+      await _send('GET', '/health', null, null, null);
+    } on ApiException {
+      // Dilaporkan saat login.
+    }
+  }
 
   Future<Json> login(String email, String password) async {
     _access = _refresh = null;
