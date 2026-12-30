@@ -1,6 +1,6 @@
 # STOQ
 
-Frontend MVP Flutter/Dart untuk operasional stok dan distribusi pada Tech League. Aplikasi mengikuti desain FigCraft untuk Android, iOS, dan web. Aplikasi punya dua mode: tersambung ke API [Stoq-Backend](https://github.com/prasupsidedown/Stoq-Backend), atau demo tanpa server dengan data simulasi.
+Frontend MVP Flutter/Dart untuk operasional stok dan distribusi pada Tech League. Aplikasi mengikuti desain FigCraft untuk Android, iOS, dan web. Aplikasi punya dua mode: tersambung ke API di [../backend](../backend), atau demo tanpa server dengan data simulasi.
 
 ## Menjalankan demo
 
@@ -19,7 +19,7 @@ Alur uji singkat: Toko membuat permintaan **Kopi Sachet 20 g** → Supervisor me
 
 ## Menjalankan dengan API
 
-Jalankan backend sesuai README-nya, lalu berikan alamatnya lewat `STOQ_API_URL`:
+Jalankan backend sesuai [README-nya](../backend/README.md), lalu berikan alamatnya lewat `STOQ_API_URL`:
 
 ```sh
 flutter run -d chrome --web-port 8080 --dart-define=STOQ_API_URL=http://localhost:8000

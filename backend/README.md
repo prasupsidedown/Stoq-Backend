@@ -1,7 +1,7 @@
 # STOQ Backend
 
 API untuk STOQ, aplikasi manajemen konsinyasi dengan AI agent dan persetujuan manusia.
-Aplikasi mobile: [Stoq](https://github.com/prasupsidedown/Stoq).
+Aplikasi Flutter ada di [../frontend](../frontend). Semua perintah di bawah dijalankan dari folder `backend`.
 
 Stack: FastAPI, PostgreSQL (Supabase), Supabase Auth, Alembic.
 
