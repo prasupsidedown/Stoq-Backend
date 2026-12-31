@@ -1,0 +1,69 @@
+# Membuat .ipa tanpa tanda tangan. Tanda tangan dilakukan di laptop lewat Sideloadly, jadi Apple ID
+# tidak pernah masuk ke GitHub. Kata sandi demo sengaja tidak diisi: hasil build bisa diunduh publik.
+name: build-ios
+
+on:
+  push:
+    branches: [feat/build-ios]
+    paths: [frontend/**, .github/workflows/build-ios.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      FLUTTER_ZIP: flutter_macos_arm64_3.50.4-stable.zip
+      FLUTTER_SHA256: 1a2b7f8d79929ac65234d9e779f88be6f7ef94b1244abd694637c371ed72f8ed
+      STOQ_API_URL: https://stoq-api-rkdd.onrender.com
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pasang Flutter
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -O \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/$FLUTTER_ZIP"
+          echo "$FLUTTER_SHA256  $FLUTTER_ZIP" | shasum -a 256 -c -
+          unzip -q "$FLUTTER_ZIP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Build tanpa tanda tangan
+        run: |
+          xcodebuild -version
+          flutter --version
+          flutter build ios --release --no-codesign --dart-define="STOQ_API_URL=$STOQ_API_URL"
+
+      - name: Bungkus menjadi .ipa
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          lipo -info "$APP/Runner"
+          for key in CFBundleIdentifier CFBundleShortVersionString MinimumOSVersion; do
+            echo "$key: $(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Info.plist")"
+          done
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/Runner.app"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry Stoq-ios-unsigned.ipa Payload
+          ls -lh Stoq-ios-unsigned.ipa
+          shasum -a 256 Stoq-ios-unsigned.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Stoq-ios-unsigned
+          path: ${{ runner.temp }}/ipa/Stoq-ios-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
