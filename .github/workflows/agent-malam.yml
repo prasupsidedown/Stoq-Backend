@@ -1,0 +1,63 @@
+# Analisis semua rute di jam off-peak DeepSeek (setengah harga jam peak).
+# Peak: Senin-Jumat 08.00-11.00 dan 13.00-17.00 WIB. Butuh secret SPV_PASSWORD.
+name: agent-malam
+
+on:
+  schedule:
+    # 20.17 WIB. Harus selesai sebelum tengah malam karena rencana dijadwalkan untuk "besok";
+    # jadwal GitHub bisa telat, jadi jangan terlalu malam.
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: agent-malam
+
+jobs:
+  analisis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API: https://stoq-api-rkdd.onrender.com
+      EMAIL: spv@stoq.example
+      PASSWORD: ${{ secrets.SPV_PASSWORD }}
+    steps:
+      - name: Jalankan analisis dan tunggu hasilnya
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$PASSWORD" ]; then
+            echo "::error::Secret SPV_PASSWORD belum diisi."
+            exit 1
+          fi
+
+          # Server gratis tidur setelah 15 menit dan butuh sekitar satu menit untuk bangun.
+          curl -sSf --retry 8 --retry-delay 15 --retry-all-errors --max-time 60 "$API/health"
+          echo
+
+          TOKEN=$(jq -n '{email: env.EMAIL, password: env.PASSWORD}' \
+            | curl -sSf --max-time 60 "$API/auth/login" -H "Content-Type: application/json" -d @- \
+            | jq -er .access_token)
+          echo "::add-mask::$TOKEN"
+
+          RUN_ID=$(curl -sSf --max-time 60 "$API/agent/runs" -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" -d '{}' | jq -er .id)
+          echo "Run $RUN_ID dimulai."
+
+          # POST langsung dijawab 202, jadi hasil sebenarnya harus ditunggu.
+          for _ in $(seq 60); do
+            sleep 10
+            RUN=$(curl -sSf --retry 3 --max-time 60 "$API/agent/runs" \
+              -H "Authorization: Bearer $TOKEN" \
+              | jq -c --arg id "$RUN_ID" '.[] | select(.id == $id)')
+            case "$(jq -r .status <<< "$RUN")" in
+              succeeded)
+                echo "Selesai, rencana baru: $(jq '.proposal_ids | length' <<< "$RUN")"
+                exit 0 ;;
+              failed)
+                echo "::error::Analisis gagal: $(jq -r .error_code <<< "$RUN")"
+                exit 1 ;;
+            esac
+          done
+          echo "::error::Analisis belum selesai setelah 10 menit."
+          exit 1

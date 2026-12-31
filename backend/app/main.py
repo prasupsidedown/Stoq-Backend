@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -25,6 +27,12 @@ Backend STOQ, aplikasi manajemen konsinyasi.
 - Semua error berbentuk `{"error": {"code", "message", "details"}}`. Logika aplikasi memakai `code`.
 - Waktu memakai ISO 8601 UTC. Jumlah barang selalu bilangan bulat.
 """
+
+# Uvicorn hanya mengatur log miliknya; tanpa ini log INFO aplikasi tidak pernah muncul.
+stoq_logger = logging.getLogger("stoq")
+stoq_logger.setLevel(logging.INFO)
+if not stoq_logger.handlers:
+    stoq_logger.addHandler(logging.StreamHandler())
 
 app = FastAPI(title="STOQ API", version="0.1.0", description=DESCRIPTION)
 register_error_handlers(app)

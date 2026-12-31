@@ -1,5 +1,6 @@
 """Antrean dan eksekusi analisis agent. Transaksi database tidak pernah menunggu LLM."""
 
+import json
 import logging
 import uuid
 from collections.abc import Sequence
@@ -16,7 +17,7 @@ from app.models import AgentRun, Route, Store, User
 from app.modules.agent.llm import get_llm
 from app.modules.agent.planner import WIB, build_findings, build_plan, load_state
 from app.modules.agent.schemas import AgentRunOut
-from app.modules.agent.tools import TIME_FORMAT, Context, find_active_proposal
+from app.modules.agent.tools import TIME_FORMAT, Context, describe_plan, find_active_proposal
 
 logger = logging.getLogger("stoq.agent")
 
@@ -186,7 +187,11 @@ def _analyze(run: AgentRun, route: Route) -> tuple[str, list[dict]]:
             state = load_state(db, run.organization_id)
             tasks = build_plan(db, state, run.organization_id, route.id)
             findings, planned = build_findings(state, route.id, tasks), bool(tasks)
-            message = f"Susun rencana distribusi untuk {route.name}."
+            # Rencana ikut di pesan supaya LLM tidak perlu beberapa panggilan untuk membacanya.
+            plan = json.dumps(
+                describe_plan(state, tasks), ensure_ascii=False, separators=(",", ":")
+            )
+            message = f"Susun rencana distribusi untuk {route.name}. Rencana resmi: {plan}"
     if not planned:
         # Tidak ada yang bisa direncanakan, jadi kuota LLM tidak dipakai.
         note = (

@@ -2,6 +2,13 @@ import uuid
 
 from langchain_core.messages import AIMessage
 
+USAGE = {
+    "prompt_tokens": 100,
+    "prompt_cache_hit_tokens": 60,
+    "prompt_cache_miss_tokens": 40,
+    "completion_tokens": 10,
+}
+
 
 class FakeLLM:
     """Menjalankan langkah yang sudah ditentukan; langkah terakhir diulang terus."""
@@ -21,7 +28,11 @@ class FakeLLM:
         if isinstance(step, str):
             return AIMessage(step)
         name, args = step
-        return AIMessage("", tool_calls=[{"name": name, "args": args, "id": str(uuid.uuid4())}])
+        return AIMessage(
+            "",
+            tool_calls=[{"name": name, "args": args, "id": str(uuid.uuid4())}],
+            response_metadata={"token_usage": USAGE},
+        )
 
 
 CREATE = ("create_restock_proposal", {"summary": "Isi ulang", "reasons": []})

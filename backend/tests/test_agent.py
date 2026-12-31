@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import uuid
@@ -125,6 +126,30 @@ def test_agent_menyimpan_rencana_dari_tool(llm, run, proposals, execute):
     assert {f["type"] for f in result["findings"]} == {"low_stock"}
     assert execute("select count(*) from assignments") == 0
     assert execute("select sum(reserved) from warehouse_inventory") == 0
+
+
+def test_rencana_sudah_ada_di_pesan_sehingga_cukup_satu_panggilan(llm, run, proposals, caplog):
+    fake = llm(CREATE)
+    with caplog.at_level("INFO", logger="stoq.agent"):
+        assert run()["status"] == "succeeded"
+    [[_, message]] = fake.seen
+    _, _, plan = message.text.partition("Rencana resmi: ")
+    sent = {(t["to"], i["sku"], i["qty"]) for t in json.loads(plan) for i in t["items"]}
+    saved = {
+        (t["destination_store"]["name"], i["product"]["sku"], i["qty"])
+        for t in proposals()[0]["tasks"]
+        for i in t["items"]
+    }
+    assert sent == saved == {("Toko Anggrek", "KUE-01", 10), ("Toko Melati", "KRP-01", 16)}
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("token ")]
+    assert "panggilan=1 input=100 cache_hit=60 cache_miss=40 output=10" in line
+
+
+def test_token_run_gagal_tetap_dicatat(llm, run, caplog):
+    llm(("calculate_restock", {}))
+    with caplog.at_level("INFO", logger="stoq.agent"):
+        assert run()["error_code"] == "MAX_STEPS_REACHED"
+    assert "panggilan=10 input=1000" in caplog.text
 
 
 def test_alasan_tugas_berisi_beberapa_barang(client, auth, llm, run, proposals, execute):

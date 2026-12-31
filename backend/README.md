@@ -128,8 +128,9 @@ observasi sampai supervisor memvalidasinya.
 
 ## AI agent
 
-Agent (LangGraph, `app/modules/agent/`) menyusun satu rencana per rute. LLM memilih tool, menulis
-alasan, dan menerjemahkan catatan revisi supervisor. Jumlah barang selalu dihitung kode
+Agent (LangGraph, `app/modules/agent/`) menyusun satu rencana per rute. Rencana hasil hitungan kode
+ikut di pesan pertama, jadi LLM biasanya cukup satu panggilan untuk menulis ringkasan dan menyimpan.
+Untuk revisi, LLM memilih tool dan menerjemahkan catatan supervisor. Jumlah barang selalu dihitung kode
 (`rules.py`, `planner.py`), dan LLM tidak punya tool untuk menyetujui atau mengeksekusi.
 
 1. Isi `GROQ_API_KEY` di `.env`. Untuk pindah ke DeepSeek: `LLM_PROVIDER=deepseek` dan
@@ -146,6 +147,16 @@ Aturan yang belum ada di PRD dan perlu disepakati tim:
 
 `AGENT_AUTO_RUN=true` menjalankan analisis setiap ada request atau laporan stok. Bawaannya mati
 karena kuota LLM gratis terbatas.
+
+### Biaya LLM
+
+- Setiap rute menulis satu baris log `token run=...` berisi jumlah panggilan, input, cache hit/miss,
+  dan output. Di Render, lihat di tab **Logs**.
+- DeepSeek memberi setengah harga di luar jam peak (Senin-Jumat 08.00-11.00 dan 13.00-17.00 WIB,
+  kecuali libur nasional Tiongkok). Workflow `agent-malam` menganalisis semua rute setiap pukul 20.17
+  WIB. Isi secret `SPV_PASSWORD` di **Settings > Secrets and variables > Actions**, lalu uji lewat
+  **Actions > agent-malam > Run workflow**.
+- Rute yang rencananya belum diputuskan supervisor dilewati.
 
 ## Alur untuk frontend
 

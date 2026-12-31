@@ -67,7 +67,7 @@ class Context:
     summary: str | None = None
 
 
-def _describe(state: State, tasks: list[TaskDraft]) -> list[dict]:
+def describe_plan(state: State, tasks: list[TaskDraft]) -> list[dict]:
     names = {s.id: s.name for rows in state.sales.values() for s in rows}
     remaining = {key: need.desired_qty for key, need in state.needs.items()}
     result = []
@@ -266,7 +266,9 @@ def make_tools(ctx: Context) -> "list[BaseTool]":
     @tool
     def calculate_restock() -> str:
         """Hitung rencana resmi terbaru: tugas, jumlah, sales, dan jadwal."""
-        return call("calculate_restock", lambda db, state: _describe(state, fresh_plan(db, state)))
+        return call(
+            "calculate_restock", lambda db, state: describe_plan(state, fresh_plan(db, state))
+        )
 
     @tool
     def create_restock_proposal(summary: str, reasons: list[TaskReason]) -> str:
@@ -288,7 +290,7 @@ def make_tools(ctx: Context) -> "list[BaseTool]":
     @tool
     def get_current_plan() -> str:
         """Rencana yang sedang direvisi."""
-        return call("get_current_plan", lambda db, state: _describe(state, current_plan(db)[1]))
+        return call("get_current_plan", lambda db, state: describe_plan(state, current_plan(db)[1]))
 
     @tool
     def submit_revision(
