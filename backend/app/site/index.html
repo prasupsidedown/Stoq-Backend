@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STOQ: pantau stok barang titipan di semua toko</title>
+<meta name="description" content="Aplikasi untuk distributor yang menitipkan barang di banyak toko. Lihat stok tiap toko, atur pengiriman, dan pastikan barangnya sampai.">
+<meta name="theme-color" content="#96eb14">
+<meta property="og:type" content="website">
+<meta property="og:title" content="STOQ: pantau stok barang titipan di semua toko">
+<meta property="og:description" content="Lihat stok tiap toko, atur pengiriman, dan pastikan barangnya sampai.">
+<meta property="og:url" content="https://stoq-api-rkdd.onrender.com/">
+<meta property="og:image" content="https://stoq-api-rkdd.onrender.com/assets/img/og.jpg">
+<link rel="icon" href="/assets/img/logo.svg">
+<link rel="preload" href="/assets/fonts/Montserrat-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#isi">Langsung ke isi</a>
+
+<header class="hero">
+  <nav aria-label="Navigasi utama">
+    <a class="brand" href="/"><img src="/assets/img/logo.svg" alt="" width="36" height="36">STOQ</a>
+    <a href="#kiriman">Cara kerja</a>
+    <a href="#ai">Bantuan AI</a>
+    <a href="#masalah">Jika ada masalah</a>
+  </nav>
+  <div class="hero-body">
+    <div class="intro">
+      <h1>Pantau stok barang titipan di semua toko</h1>
+      <p>STOQ adalah aplikasi untuk distributor yang menitipkan barang di banyak toko. Kamu bisa melihat toko mana yang stoknya hampir habis, mengatur pengiriman, dan memastikan barangnya sampai.</p>
+      <p class="actions"><a class="button" href="#kiriman">Lihat cara kerjanya</a></p>
+    </div>
+    <div class="trio">
+      <figure><figcaption>Toko</figcaption><img class="phone" src="/assets/img/hero-toko.webp" width="780" height="1688" alt="Layar Toko Melati: stok 52 unit, satu barang hampir habis, dan pengiriman KIR-002 menunggu penerimaan"></figure>
+      <figure><figcaption>Supervisor</figcaption><img class="phone" src="/assets/img/hero-supervisor.webp" width="780" height="1688" alt="Layar Supervisor: satu rencana AI perlu ditinjau dan satu permintaan toko"></figure>
+      <figure><figcaption>Sales</figcaption><img class="phone" src="/assets/img/hero-sales.webp" width="780" height="1688" alt="Layar Sales: pengiriman KIR-002 ke Toko Melati berisi 16 unit Keripik Singkong Original"></figure>
+    </div>
+  </div>
+</header>
+
+<main id="isi">
+<section class="journey" id="kiriman" aria-labelledby="judul-kiriman">
+  <div class="wrap">
+    <h2 id="judul-kiriman">Cara kerja STOQ</h2>
+    <p class="lead">Contohnya, stok keripik singkong di Toko Melati hampir habis. Tekan tombol hijau untuk melihat prosesnya sampai stok terisi lagi. Satu kotak berarti satu bungkus.</p>
+    <div class="stage">
+      <img class="phone" id="layar" src="/assets/img/1-minta.webp" width="780" height="1688" alt="Form permintaan barang: Keripik Singkong Original, 10 unit" loading="lazy">
+      <div class="board">
+        <ol class="steps" id="langkah">
+          <li><button type="button" aria-current="step">Minta</button></li>
+          <li><button type="button">Rencana</button></li>
+          <li><button type="button">Setujui</button></li>
+          <li><button type="button">Antar</button></li>
+          <li><button type="button">Terima</button></li>
+        </ol>
+        <div class="story" aria-live="polite" aria-atomic="true">
+          <h3 id="cerita-judul">Toko meminta barang</h3>
+          <p id="cerita-isi">Keripik singkong di Toko Melati tinggal 4 bungkus. Toko meminta 10 bungkus lagi lewat aplikasi.</p>
+        </div>
+        <div class="lanes">
+          <div class="lane"><p><b id="n-gudang">50</b><span>Di gudang</span><small id="t-gudang">Siap kirim</small></p><div class="cells" id="gudang" aria-hidden="true"></div></div>
+          <div class="lane"><p><b id="n-sales">0</b><span>Di Sales</span><small id="t-sales">Kosong</small></p><div class="cells" id="sales" aria-hidden="true"></div></div>
+          <div class="lane"><p><b id="n-toko">4</b><span>Di toko</span><small id="t-toko">Hampir habis</small></p><div class="cells" id="toko" aria-hidden="true"></div></div>
+        </div>
+        <button class="button next" type="button" id="lanjut">Lanjut ke langkah 2</button>
+        <noscript>
+          <table>
+            <tr><th>Langkah</th><th>Gudang</th><th>Sales</th><th>Toko</th></tr>
+            <tr><td>Toko meminta barang</td><td>50</td><td>0</td><td>4</td></tr>
+            <tr><td>Sales membawa barang</td><td>34</td><td>16</td><td>4</td></tr>
+            <tr><td>Toko menerima</td><td>34</td><td>0</td><td>20</td></tr>
+          </table>
+        </noscript>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="ai" id="ai" aria-labelledby="judul-ai">
+  <div class="wrap ai-grid">
+    <div>
+      <h2 id="judul-ai">AI memberi saran, Supervisor yang memutuskan</h2>
+      <p class="lead">Pada contoh tadi, toko meminta 10 bungkus, tetapi saran yang keluar 16. Alasannya tertulis di aplikasi:</p>
+      <blockquote>Stok 4, target 20, jadi perlu 16. Permintaan toko 10 sudah termasuk.</blockquote>
+      <dl>
+        <div><dt>AI</dt><dd>Mengecek stok toko, permintaan, dan isi gudang, lalu menyarankan barang apa yang perlu dikirim ke toko mana.</dd></div>
+        <div><dt>Jumlah barang</dt><dd>Dihitung dari stok yang tercatat di aplikasi, bukan tebakan AI.</dd></div>
+        <div><dt>Supervisor</dt><dd>Menyetujui, menolak, atau meminta saran baru. Barang tidak dikirim sebelum disetujui.</dd></div>
+      </dl>
+    </div>
+    <div class="crop"><img class="phone" src="/assets/img/ai.webp" width="780" height="1688" alt="Layar AI Agent Recap: rencana Rute Utara berisi dua tugas, 26 unit, dengan temuan stok menipis di dua toko" loading="lazy"></div>
+  </div>
+</section>
+
+<section class="trouble" id="masalah" aria-labelledby="judul-masalah">
+  <div class="wrap">
+    <h2 id="judul-masalah">Bagaimana kalau ada masalah?</h2>
+    <dl>
+      <div><dt>Barang yang sampai kurang</dt><dd>Toko menulis jumlah yang diterima dan alasannya. Supervisor lalu memeriksa ke mana sisanya.</dd></div>
+      <div><dt>Barang gagal dikirim</dt><dd>Sales menulis alasannya, lalu AI langsung menyiapkan rencana pengganti.</dd></div>
+      <div><dt>Jumlah di rak berbeda dengan di aplikasi</dt><dd>Toko atau Sales mengirim laporan, bisa disertai foto. Angka di aplikasi berubah setelah Supervisor menyetujuinya.</dd></div>
+      <div><dt>Kebutuhan toko tiba-tiba berubah</dt><dd>Supervisor mendapat peringatan. Rencana lama tidak bisa disetujui sampai diperbarui.</dd></div>
+      <div><dt>Barang rusak</dt><dd>Toko meminta pengembalian, lalu Sales menjemput barangnya. Barang rusak tidak tercampur dengan stok yang siap dikirim.</dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="foot-title">STOQ masih dalam tahap uji coba, jadi aplikasinya belum bisa diunduh.</p>
+    <div class="foot-grid">
+      <p>Gambar dan angka di halaman ini hanya contoh.</p>
+      <ul>
+        <li><a href="#kiriman">Cara kerja</a></li>
+        <li><a href="#ai">Bantuan AI</a></li>
+        <li><a href="#masalah">Jika ada masalah</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+<script src="/assets/site.js" defer></script>
+</body>
+</html>

@@ -1,5 +1,9 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.core.config import get_settings
@@ -18,6 +22,7 @@ from app.modules.stock_reports.router import router as stock_reports_router
 from app.modules.stores.router import router as stores_router
 from app.modules.visits.router import router as visits_router
 
+SITE = Path(__file__).parent / "site"
 DESCRIPTION = """
 Backend STOQ, aplikasi manajemen konsinyasi.
 
@@ -56,3 +61,11 @@ for router in (
 def health(db: Db) -> dict[str, str]:
     db.execute(text("select 1"))
     return {"status": "ok"}
+
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def landing() -> FileResponse:
+    return FileResponse(SITE / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/assets", StaticFiles(directory=SITE / "assets"), name="assets")

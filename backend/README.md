@@ -99,6 +99,12 @@ scripts/        seed, export_openapi
 tests/          test dengan PostgreSQL sungguhan
 ```
 
+## Landing page
+
+Alamat utama server (`/`) menampilkan landing page dari `app/site/`: HTML, CSS, dan JavaScript biasa
+tanpa proses build. Gambar layarnya diambil dari aplikasi dengan data contoh. Bila angka di
+`site.js` diubah, sesuaikan juga gambarnya.
+
 ## Aturan stok
 
 Stok tercatat di tiga lokasi: gudang, sales (stok bawaan), dan toko. Satu rencana AI mencakup satu
