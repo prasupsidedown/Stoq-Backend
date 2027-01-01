@@ -21,6 +21,7 @@ part 'sales/sales_flow.dart';
 part 'sales/sales_report.dart';
 part 'shared/field_page.dart';
 part 'shared/handoff_states.dart';
+part 'shared/page_motion.dart';
 part 'supervisor/supervisor_flow.dart';
 part 'toko/toko_flow.dart';
 
@@ -28,21 +29,6 @@ const _navInk = Color(0xFFE0EDE7);
 const _amber = (Color(0xFFFFEFCB), Color(0xFF714306));
 const _space = SizedBox(height: 16);
 const _smallSpace = SizedBox(height: 8);
-
-/// Perpindahan menu bawah memudar; membuka halaman baru tetap bergeser.
-const _navMotion = Duration(milliseconds: 180),
-    _tabFade = Duration(milliseconds: 200);
-
-class _FadeRoute<T> extends PageRouteBuilder<T> {
-  _FadeRoute(WidgetBuilder builder)
-    : super(
-        transitionDuration: _tabFade,
-        reverseTransitionDuration: _tabFade,
-        pageBuilder: (context, _, _) => builder(context),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
-      );
-}
 
 enum _Tab {
   home('Beranda', 'stoq-home'),
@@ -78,6 +64,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Memberi tahu halaman yang sedang terbuka di atas dashboard bahwa data berubah.
   final _changes = ValueNotifier(0);
+  final _pages = _PageStack();
+
+  /// Menu asal bila menu ini dibuka lewat pintasan, untuk tombol kembali.
+  List<_Tab> _trail = const [];
+
+  /// Sisi datangnya isi menu yang baru dipilih: 1 kanan, -1 kiri.
+  double _side = 1;
+
+  /// Bertambah saat menu dipilih dari halaman lain. Halaman itu yang bergeser,
+  /// jadi isi dashboard di bawahnya langsung berganti.
+  int _jumps = 0;
 
   /// Null saat memakai server.
   DemoWorkspace? get _demo => switch (_workspace) {
@@ -109,6 +106,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _lifecycle.dispose();
     _changes.dispose();
+    _pages.dispose();
     unawaited(_workspace.close());
     super.dispose();
   }
@@ -170,12 +168,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (leave == true && mounted) Navigator.of(context).pop();
   }
 
-  void _select(_Tab tab) {
-    setState(() => _tab = tab);
+  /// Dari dashboard: akun demo langsung keluar, akun server ditanya dulu.
+  void _leave() {
+    if (_demo == null) {
+      _confirmLogout();
+      return;
+    }
+    final app = Navigator.of(context);
+    if (app.canPop()) app.pop();
+  }
+
+  void _open(_SlideRoute route) => _pages.navigator!.push(route);
+
+  void _replace(_SlideRoute route) => _pages.navigator!.pushReplacement(route);
+
+  List<_Tab> get _tabs => switch (widget.role) {
+    DemoRole.toko => _tokoTabs,
+    DemoRole.sales => _salesTabs,
+    DemoRole.supervisor => _supervisorTabs,
+  };
+
+  /// Layar bergeser searah letak menu: menu di kanan datang dari kanan.
+  void _goTab(_Tab tab, {List<_Tab> trail = const []}) {
+    final active = _pages.tab ?? _tab;
+    final side = _tabs.indexOf(tab) > _tabs.indexOf(active) ? 1.0 : -1.0;
+    if (widget.role == DemoRole.sales && tab == _Tab.boxes) {
+      if (active != tab) _openSalesStock(null, side);
+      return;
+    }
+    final top = _pages.pages.last;
+    if (top.isFirst) {
+      _side = side;
+    } else {
+      final pages = _pages.navigator!;
+      // Hanya halaman teratas yang boleh terlihat bergeser keluar.
+      for (final route in [..._pages.routes]) {
+        if (!route.isFirst && route != top) pages.removeRoute(route);
+      }
+      top.side = -side;
+      pages.pop();
+      _jumps++;
+    }
+    setState(() {
+      if (tab != _tab) _trail = trail;
+      _tab = tab;
+    });
     final read = _readFor(tab);
     if (read != null && read.attempts == 0) _refreshDemoList(read);
     _refresh();
   }
+
+  /// Pintasan di dalam halaman membuka menu lain dengan tombol kembali.
+  void _openTab(_Tab tab) => _goTab(
+    tab,
+    trail: [..._trail, _tab].takeWhile((past) => past != tab).toList(),
+  );
+
+  void _backTab() =>
+      _goTab(_trail.last, trail: _trail.sublist(0, _trail.length - 1));
 
   void _filterHistory(TokoKind? kind) => setState(() => _historyFilter = kind);
 
@@ -183,24 +233,76 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final (role, title, subtitle, tabs) = switch (widget.role) {
+    final screen = MediaQuery.of(context);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) return;
+        final pages = _pages.navigator!;
+        if (pages.canPop()) {
+          pages.maybePop();
+        } else {
+          _trail.isEmpty ? _leave() : _backTab();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          body: StoqBackdrop(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Expanded(
+                    // Halaman tetap membaca ukuran layar dan keyboard yang asli.
+                    child: MediaQuery(
+                      data: screen,
+                      child: RepaintBoundary(
+                        child: Navigator(
+                          observers: [_pages],
+                          onGenerateRoute: (_) => _SlideRoute(
+                            null,
+                            builder: (_) => ListenableBuilder(
+                              listenable: _changes,
+                              builder: (context, _) => _dashboard(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (screen.viewInsets.bottom == 0)
+                    _frame(
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: ListenableBuilder(
+                          listenable: _pages,
+                          builder: (_, _) =>
+                              _dashboardNav(_tabs, _pages.tab ?? _tab, _goTab),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Isi dashboard untuk menu yang sedang dipilih.
+  Widget _dashboard(BuildContext context) {
+    final (role, title, subtitle) = switch (widget.role) {
       DemoRole.toko => (
         _info.storeRole,
         _info.storeGreeting,
         'Pantau stok, permintaan, dan pengiriman.',
-        _tokoTabs,
       ),
-      DemoRole.sales => (
-        _info.salesRole,
-        _info.salesGreeting,
-        _info.date,
-        _salesTabs,
-      ),
+      DemoRole.sales => (_info.salesRole, _info.salesGreeting, _info.date),
       DemoRole.supervisor => (
         'Supervisor',
         'Dashboard Operasional',
         '${_info.date} · ${_info.area}',
-        _supervisorTabs,
       ),
     };
     final home = _tab == _Tab.home;
@@ -225,139 +327,108 @@ class _DashboardScreenState extends State<DashboardScreen> {
         MediaQuery.textScalerOf(context).scale(13) > 18 ||
         MediaQuery.sizeOf(context).height < 500;
     final top = MediaQuery.paddingOf(context).top == 0 ? 20.0 : 4.0;
-    final page = AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        body: StoqBackdrop(
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+    return AnimatedSwitcher(
+      key: ValueKey(_jumps),
+      duration: _slideMotion,
+      transitionBuilder: (child, animation) => SlideTransition(
+        position: _slideFrom(
+          child.key == ValueKey(_tab) ? _side : -_side,
+          animation,
+        ),
+        child: child,
+      ),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: KeyedSubtree(
+        key: ValueKey(_tab),
+        child: _frame(
+          Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  key: PageStorageKey(_tab),
+                  padding: EdgeInsets.only(top: top, bottom: 12),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: _tabFade,
-                          layoutBuilder: (current, previous) => Stack(
-                            fit: StackFit.expand,
-                            children: [...previous, ?current],
+                      Row(
+                        children: [
+                          if (_trail.isNotEmpty) ...[
+                            _backButton(switch (widget.role) {
+                              DemoRole.toko => 'stoq-toko-back',
+                              DemoRole.sales => 'stoq-sales-back',
+                              DemoRole.supervisor => 'stoq-supervisor-back',
+                            }, _backTab),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(child: Text('STOQ', style: _heading(18))),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _roleChip(role),
+                            ),
                           ),
-                          child: Column(
-                            key: ValueKey(_tab),
-                            children: [
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  key: PageStorageKey(_tab),
-                                  padding: EdgeInsets.only(
-                                    top: top,
-                                    bottom: 12,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              'STOQ',
-                                              style: _heading(18),
-                                            ),
-                                          ),
-                                          Flexible(
-                                            child: Align(
-                                              alignment: Alignment.centerRight,
-                                              child: _roleChip(role),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      _space,
-                                      Semantics(
-                                        header: true,
-                                        child: Text(
-                                          home
-                                              ? title
-                                              : toko
-                                              ? _tokoTabTitle
-                                              : sales
-                                              ? _salesTabTitle
-                                              : _spvTitle,
-                                          style: _heading(24),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        home
-                                            ? subtitle
-                                            : toko
-                                            ? _tokoTabSubtitle
-                                            : sales
-                                            ? _salesTabSubtitle
-                                            : _spvSubtitle,
-                                        style: _body(14),
-                                      ),
-                                      _space,
-                                      if (!ready)
-                                        _loadCard()
-                                      else if (home)
-                                        ...switch (widget.role) {
-                                          DemoRole.toko => _toko(),
-                                          DemoRole.sales => _sales(),
-                                          DemoRole.supervisor => _supervisor(),
-                                        }
-                                      else if (read != null)
-                                        ..._handoffList(
-                                          toko: toko,
-                                          read: read,
-                                          content: toko
-                                              ? (disabled) => _tokoStock(
-                                                  disabled: disabled,
-                                                )
-                                              : (disabled) => _salesTasks(
-                                                  disabled: disabled,
-                                                ),
-                                        )
-                                      else
-                                        ..._tabContent(),
-                                      _smallSpace,
-                                      _sourceNote(),
-                                      if (inlineActions && footer != null) ...[
-                                        _space,
-                                        footer,
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (!inlineActions && footer != null) ...[
-                                SizedBox(width: double.infinity, child: footer),
-                                _space,
-                              ],
-                            ],
-                          ),
+                        ],
+                      ),
+                      _space,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          home
+                              ? title
+                              : toko
+                              ? _tokoTabTitle
+                              : sales
+                              ? _salesTabTitle
+                              : _spvTitle,
+                          style: _heading(24),
                         ),
                       ),
-                      _dashboardNav(tabs, _tab, sales ? _goSalesTab : _select),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 4),
+                      Text(
+                        home
+                            ? subtitle
+                            : toko
+                            ? _tokoTabSubtitle
+                            : sales
+                            ? _salesTabSubtitle
+                            : _spvSubtitle,
+                        style: _body(14),
+                      ),
+                      _space,
+                      if (!ready)
+                        _loadCard()
+                      else if (home)
+                        ...switch (widget.role) {
+                          DemoRole.toko => _toko(),
+                          DemoRole.sales => _sales(),
+                          DemoRole.supervisor => _supervisor(),
+                        }
+                      else if (read != null)
+                        ..._handoffList(
+                          toko: toko,
+                          read: read,
+                          content: toko
+                              ? (disabled) => _tokoStock(disabled: disabled)
+                              : (disabled) => _salesTasks(disabled: disabled),
+                        )
+                      else
+                        ..._tabContent(),
+                      _smallSpace,
+                      _sourceNote(),
+                      if (inlineActions && footer != null) ...[_space, footer],
                     ],
                   ),
                 ),
               ),
-            ),
+              if (!inlineActions && footer != null) ...[
+                SizedBox(width: double.infinity, child: footer),
+                _space,
+              ],
+            ],
           ),
         ),
       ),
-    );
-    if (_demo != null) return page;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _confirmLogout();
-      },
-      child: page,
     );
   }
 
@@ -405,7 +476,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _roleChip(String label) => Tooltip(
     message: _demo == null ? 'Keluar' : 'Ganti akun demo',
     child: TextButton(
-      onPressed: () => Navigator.of(context).maybePop(),
+      onPressed: _leave,
       style: TextButton.styleFrom(
         minimumSize: const Size(0, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

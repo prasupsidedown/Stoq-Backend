@@ -70,7 +70,7 @@ extension _HandoffLists on _DashboardScreenState {
       detail: toko
           ? 'Lihat status permintaan barang'
           : 'Periksa stok yang kamu bawa',
-      onTap: toko ? () => _select(_Tab.request) : () => _goSalesTab(_Tab.boxes),
+      onTap: toko ? () => _openTab(_Tab.request) : () => _goTab(_Tab.boxes),
     ),
     _smallSpace,
     _InfoRow(
@@ -79,7 +79,7 @@ extension _HandoffLists on _DashboardScreenState {
       detail: toko
           ? 'Penerimaan dan retur sebelumnya'
           : 'Lihat hasil tugas sebelumnya',
-      onTap: () => _select(_Tab.history),
+      onTap: () => _openTab(_Tab.history),
     ),
   ];
 }

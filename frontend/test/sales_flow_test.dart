@@ -24,6 +24,7 @@ Future<void> _tap(
 }) async {
   final finder = last ? find.text(label).last : find.text(label).first;
   await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }

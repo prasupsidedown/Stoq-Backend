@@ -20,8 +20,6 @@ _FieldPage _salesPage({
   required WorkspaceInfo info,
   required String title,
   required String subtitle,
-  required _Tab active,
-  required ValueChanged<_Tab> onTab,
   Widget? action,
   bool back = true,
   required List<Widget> children,
@@ -29,9 +27,6 @@ _FieldPage _salesPage({
   info: info,
   title: title,
   subtitle: subtitle,
-  active: active,
-  onTab: onTab,
-  tabs: _salesTabs,
   roleLabel: info.salesRole,
   backIcon: 'stoq-sales-back',
   back: back,
@@ -121,7 +116,7 @@ extension _SalesPages on _DashboardScreenState {
       'stoq-clipboard',
       compact: true,
       arrow: 'stoq-next',
-      onTap: () => _select(_Tab.tasks),
+      onTap: () => _openTab(_Tab.tasks),
     ),
   ];
 
@@ -137,54 +132,46 @@ extension _SalesPages on _DashboardScreenState {
         : '$pending tugas untuk ${_info.route}, disetujui supervisor.';
   }
 
-  void _goSalesTab(_Tab tab) {
-    final dashboard = ModalRoute.of(context);
-    Navigator.of(
-      context,
-    ).popUntil((route) => route == dashboard || route.isFirst);
-    if (tab == _Tab.boxes) {
-      _openSalesStock(null, true);
-    } else {
-      _select(tab);
-    }
-  }
-
-  void _openSalesStock([SupervisorReport? revision, bool fromMenu = false]) {
-    Widget build(BuildContext page) => _SalesStockReport(
-      info: _info,
-      locations: _salesData.stockLocations,
-      stockAt: _operations.stockAt,
-      takeFault: () => _demo?.takeReportFault() ?? DemoScenario.normal,
-      simulateSave: _demo?.simulateReportSave ?? false,
-      stock: _salesData.stock,
-      revision: revision,
-      revisions: _spv.reports
-          .where((report) => report.status == ReportStatus.returned)
-          .toList(),
-      onRevise: _openSalesStock,
-      onTab: _goSalesTab,
-      onSave: (location, product, units, note, photos) async {
-        final pending = _operations.submitStock(
-          location,
-          product,
-          units,
-          note,
-          photos,
-          revision: revision,
-        );
-        final entry = pending is Future<SalesActivity?>
-            ? await pending
-            : pending;
-        if (mounted) _updateDashboard(() {});
-        return entry;
-      },
-      onSaved: (entry) => Navigator.of(page).pushReplacement<void, void>(
-        MaterialPageRoute(builder: (_) => _salesResult(entry)),
+  /// [menuSide] diisi bila dibuka dari menu bawah, menggantikan halaman lain.
+  void _openSalesStock([SupervisorReport? revision, double? menuSide]) {
+    final route = _SlideRoute(
+      _Tab.boxes,
+      side: menuSide ?? 1,
+      builder: (_) => _SalesStockReport(
+        info: _info,
+        locations: _salesData.stockLocations,
+        stockAt: _operations.stockAt,
+        takeFault: () => _demo?.takeReportFault() ?? DemoScenario.normal,
+        simulateSave: _demo?.simulateReportSave ?? false,
+        stock: _salesData.stock,
+        revision: revision,
+        revisions: _spv.reports
+            .where((report) => report.status == ReportStatus.returned)
+            .toList(),
+        onRevise: _openSalesStock,
+        onSave: (location, product, units, note, photos) async {
+          final pending = _operations.submitStock(
+            location,
+            product,
+            units,
+            note,
+            photos,
+            revision: revision,
+          );
+          final entry = pending is Future<SalesActivity?>
+              ? await pending
+              : pending;
+          if (mounted) _updateDashboard(() {});
+          return entry;
+        },
+        onSaved: (entry) => _replace(
+          _SlideRoute(_Tab.history, builder: (_) => _salesResult(entry)),
+        ),
       ),
     );
-    Navigator.of(context).push<void>(
-      fromMenu ? _FadeRoute(build) : MaterialPageRoute(builder: build),
-    );
+    menuSide == null
+        ? _open(route)
+        : _pages.navigator!.pushAndRemoveUntil(route, (route) => route.isFirst);
   }
 
   Future<bool> _saveSales(
@@ -196,9 +183,7 @@ extension _SalesPages on _DashboardScreenState {
     if (result == null) {
       Navigator.of(from).pop();
     } else {
-      Navigator.of(from).pushReplacement<void, void>(
-        MaterialPageRoute(builder: (_) => _salesResult(result)),
-      );
+      _replace(_SlideRoute(_Tab.history, builder: (_) => _salesResult(result)));
     }
     return true;
   }
@@ -206,16 +191,16 @@ extension _SalesPages on _DashboardScreenState {
   Widget _salesHomeAction() {
     final next = _salesData.next;
     return next == null
-        ? _action('Lihat riwayat', () => _select(_Tab.history))
+        ? _action('Lihat riwayat', () => _openTab(_Tab.history))
         : _action(next.open, () => _openSalesJob(next));
   }
 
-  void _openSalesVisit() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+  void _openSalesVisit() => _open(
+    _SlideRoute(
+      _Tab.tasks,
       builder: (page) => _SalesVisit(
         info: _info,
         stores: _salesData.visitStores,
-        onTab: _goSalesTab,
         onSave: (store, result, time, note, at) => _saveSales(
           page,
           () => _operations.recordVisit(store, result, time, note, at: at),
@@ -298,8 +283,9 @@ extension _SalesPages on _DashboardScreenState {
       _openSalesActivity(entry, _Tab.tasks);
       return;
     }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _open(
+      _SlideRoute(
+        _Tab.tasks,
         builder: (pageContext) {
           ModalRoute.isCurrentOf(pageContext);
           final current = _salesData.latest(job);
@@ -311,18 +297,13 @@ extension _SalesPages on _DashboardScreenState {
             subtitle: delivery
                 ? 'Periksa muatan, lalu laporkan barang yang diserahkan.'
                 : 'Periksa barang yang dijadwalkan untuk diambil.',
-            active: _Tab.tasks,
-            onTab: _goSalesTab,
             action: done == null
                 ? current.canStart
                       ? _action(
                           'Mulai antar',
                           () => _startJob(pageContext, current),
                         )
-                      : _action(
-                          job.confirm,
-                          () => _salesConfirmJob(pageContext, job),
-                        )
+                      : _action(job.confirm, () => _salesConfirmJob(job))
                 : _action(
                     'Lihat bukti',
                     () => _openSalesActivity(done, _Tab.tasks),
@@ -418,16 +399,16 @@ extension _SalesPages on _DashboardScreenState {
     );
     if (ok != true || !mounted) return;
     final (started, _) = await _perform(() => _operations.startJob(job));
-    if (started && mounted && page.mounted) _salesConfirmJob(page, job);
+    if (started && mounted && page.mounted) _salesConfirmJob(job);
   }
 
-  void _salesConfirmJob(BuildContext from, SalesJob job) {
-    Navigator.of(from).push<void>(
-      MaterialPageRoute(
+  void _salesConfirmJob(SalesJob job) {
+    _open(
+      _SlideRoute(
+        _Tab.tasks,
         builder: (page) => _SalesJobForm(
           info: _info,
           job: job,
-          onTab: _goSalesTab,
           onSave: (counts, note) async {
             if (_salesData.resultOf(job) != null) return true;
             return _saveSales(
@@ -477,44 +458,36 @@ extension _SalesPages on _DashboardScreenState {
     ),
   );
 
-  void _openSalesActivity(SalesActivity entry, _Tab tab) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => _salesPage(
-            info: _info,
-            title: entry.resultTitle,
-            subtitle: entry.reference,
-            active: tab,
-            onTab: _goSalesTab,
-            children: [
-              _TokoCard(entry.status, '${entry.summary}\n${entry.detail}'),
-              if (entry.photos.isNotEmpty) ...[
-                const _SectionTitle('Lampiran foto'),
-                _smallSpace,
-                _SalesPanel(children: [_SalesAttachments(entry.photos)]),
-              ],
-            ],
-          ),
-        ),
-      );
+  void _openSalesActivity(SalesActivity entry, _Tab tab) => _open(
+    _SlideRoute(
+      tab,
+      builder: (_) => _salesPage(
+        info: _info,
+        title: entry.resultTitle,
+        subtitle: entry.reference,
+        children: [
+          _TokoCard(entry.status, '${entry.summary}\n${entry.detail}'),
+          if (entry.photos.isNotEmpty) ...[
+            const _SectionTitle('Lampiran foto'),
+            _smallSpace,
+            _SalesPanel(children: [_SalesAttachments(entry.photos)]),
+          ],
+        ],
+      ),
+    ),
+  );
 
   Widget _salesResult(SalesActivity entry) => _salesPage(
     info: _info,
     title: entry.resultTitle,
     subtitle: entry.reference,
-    active: _Tab.history,
-    onTab: _goSalesTab,
     back: false,
     action: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _action('Lihat riwayat', () => _goSalesTab(_Tab.history)),
+        _action('Lihat riwayat', () => _goTab(_Tab.history)),
         _smallSpace,
-        _action(
-          'Kembali ke beranda',
-          () => _goSalesTab(_Tab.home),
-          primary: false,
-        ),
+        _action('Kembali ke beranda', () => _goTab(_Tab.home), primary: false),
       ],
     ),
     children: [
@@ -589,12 +562,10 @@ class _SalesJobForm extends StatefulWidget {
   const _SalesJobForm({
     required this.info,
     required this.job,
-    required this.onTab,
     required this.onSave,
   });
   final WorkspaceInfo info;
   final SalesJob job;
-  final ValueChanged<_Tab> onTab;
 
   /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
   final Future<bool> Function(List<int> counts, String note) onSave;
@@ -666,8 +637,6 @@ class _SalesJobFormState extends State<_SalesJobForm> {
       subtitle: job.deliveryJob
           ? 'Masukkan jumlah yang diserahkan ke toko.'
           : 'Masukkan jumlah retur yang berhasil diambil.',
-      active: _Tab.tasks,
-      onTab: widget.onTab,
       action: _action(
         job.save,
         _confirming ? null : _submit,
@@ -714,6 +683,7 @@ Future<bool?> _salesConfirmation(
   required String label,
 }) => showModalBottomSheet<bool>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,

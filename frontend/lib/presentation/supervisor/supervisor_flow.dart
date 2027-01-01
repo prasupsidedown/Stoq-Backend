@@ -35,7 +35,7 @@ extension _SupervisorPages on _DashboardScreenState {
       dark: true,
       radius: 22,
       padding: const EdgeInsets.all(16),
-      onTap: () => _select(_Tab.ai),
+      onTap: () => _openTab(_Tab.ai),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -134,30 +134,18 @@ extension _SupervisorPages on _DashboardScreenState {
 
   _FieldPage _spvPage(
     String title,
-    String subtitle,
-    _Tab active, {
+    String subtitle, {
     Widget? action,
     required List<Widget> children,
   }) => _FieldPage(
     info: _info,
     title: title,
     subtitle: subtitle,
-    active: active,
-    onTab: _goSpvTab,
     roleLabel: _spvLabel,
-    tabs: _supervisorTabs,
     backIcon: 'stoq-supervisor-back',
     action: action,
     children: children,
   );
-
-  void _goSpvTab(_Tab tab) {
-    final dashboard = ModalRoute.of(context);
-    Navigator.of(
-      context,
-    ).popUntil((route) => route == dashboard || route.isFirst);
-    _select(tab);
-  }
 
   Widget? _spvTabAction() => switch (_tab) {
     _Tab.team => _action('Tinjau laporan operasional', _openLatestReport),
@@ -185,7 +173,7 @@ extension _SupervisorPages on _DashboardScreenState {
       _action('Lihat riwayat keputusan', _openAuditLog, primary: false),
     ]),
     _Tab.ai =>
-      _spvOrderAction() ?? _action('Pantau stok', () => _select(_Tab.stock)),
+      _spvOrderAction() ?? _action('Pantau stok', () => _openTab(_Tab.stock)),
     _ => null,
   };
 
@@ -233,7 +221,7 @@ extension _SupervisorPages on _DashboardScreenState {
           _smallSpace,
           _action(
             'Lihat usulan pengisian',
-            () => _select(_Tab.ai),
+            () => _openTab(_Tab.ai),
             primary: false,
           ),
         ],
@@ -440,8 +428,9 @@ extension _SupervisorPages on _DashboardScreenState {
   bool _decidable(DistributionPlan plan) =>
       plan.status == PlanStatus.pending || plan.needsRevision;
 
-  void _openPlan(DistributionPlan opened) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+  void _openPlan(DistributionPlan opened) => _open(
+    _SlideRoute(
+      _Tab.ai,
       builder: (page) => ListenableBuilder(
         listenable: _changes,
         builder: (_, _) {
@@ -449,7 +438,6 @@ extension _SupervisorPages on _DashboardScreenState {
           return _spvPage(
             'Pengajuan AI Agent',
             'Rencana operasional untuk tim lapangan.',
-            _Tab.ai,
             action: _decidable(plan)
                 ? _action('Tinjau keputusan', () {
                     unawaited(_refresh());
@@ -508,10 +496,9 @@ extension _SupervisorPages on _DashboardScreenState {
     ),
   );
 
-  void _openApproval(
-    DistributionPlan opened,
-  ) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+  void _openApproval(DistributionPlan opened) => _open(
+    _SlideRoute(
+      _Tab.ai,
       builder: (page) => ListenableBuilder(
         listenable: _changes,
         builder: (_, _) {
@@ -523,7 +510,6 @@ extension _SupervisorPages on _DashboardScreenState {
           return _spvPage(
             'Approval & Replanning',
             'Tentukan tindak lanjut untuk rencana ${plan.id}.',
-            _Tab.ai,
             action: pending
                 ? _stackActions([
                     if (reload)
@@ -631,14 +617,12 @@ extension _SupervisorPages on _DashboardScreenState {
     ),
   );
 
-  void _openReasoning(
-    DistributionPlan plan,
-  ) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+  void _openReasoning(DistributionPlan plan) => _open(
+    _SlideRoute(
+      _Tab.ai,
       builder: (_) => _spvPage(
         'Alasan Rekomendasi',
         '${plan.id} · Sumber data ${_info.demo ? 'demo' : 'server'}',
-        _Tab.ai,
         children: [
           if (_demo != null) ...[
             _spvPanel([
@@ -700,7 +684,7 @@ extension _SupervisorPages on _DashboardScreenState {
       order: order,
     );
     _updateDashboard(() {});
-    if (openNew) _goSpvTab(_Tab.ai);
+    if (openNew) _goTab(_Tab.ai);
     await _perform(() => work);
   }
 
@@ -766,8 +750,9 @@ extension _SupervisorPages on _DashboardScreenState {
         'stoq-history',
       ),
     };
-    Navigator.of(from).pushReplacement<void, void>(
-      MaterialPageRoute(
+    _replace(
+      _SlideRoute(
+        _Tab.ai,
         builder: (_) => _spvResult(
           heading,
           '${plan.id} · ${plan.route}',
@@ -790,8 +775,9 @@ extension _SupervisorPages on _DashboardScreenState {
       _openSpvReport(reports.single);
       return;
     }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _open(
+      _SlideRoute(
+        _Tab.team,
         builder: (page) {
           ModalRoute.isCurrentOf(page);
           return _spvPage(
@@ -799,7 +785,6 @@ extension _SupervisorPages on _DashboardScreenState {
             _info.demo
                 ? 'Laporan stok yang masuk dari Sales.'
                 : 'Laporan stok yang masuk dari Sales dan Toko.',
-            _Tab.team,
             children: [
               if (_spv.reports.isEmpty)
                 const _TokoCard(
@@ -822,82 +807,81 @@ extension _SupervisorPages on _DashboardScreenState {
     );
   }
 
-  void _openSpvReport(SupervisorReport report) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (page) {
-            ModalRoute.isCurrentOf(page);
-            return _spvPage(
-              'Validasi Laporan',
-              'Periksa data stok dan catatan aktivitas sales.',
-              _Tab.team,
-              action: report.status == ReportStatus.pending
-                  ? _stackActions([
-                      _action(
-                        'Validasi laporan',
-                        () => _confirmSpvReport(page, report, true),
-                      ),
-                      _action(
-                        'Minta perbaikan',
-                        () => _confirmSpvReport(page, report, false),
-                        primary: false,
-                      ),
-                    ])
-                  : _action('Buka Audit Log', _openAuditLog, primary: false),
-              children: [
-                _spvPanel([
-                  _salesPair(
-                    'Laporan stok',
-                    _Tag(report.status.label, report.status.colors),
-                    strong: true,
+  void _openSpvReport(SupervisorReport report) => _open(
+    _SlideRoute(
+      _Tab.team,
+      builder: (page) {
+        ModalRoute.isCurrentOf(page);
+        return _spvPage(
+          'Validasi Laporan',
+          'Periksa data stok dan catatan aktivitas sales.',
+          action: report.status == ReportStatus.pending
+              ? _stackActions([
+                  _action(
+                    'Validasi laporan',
+                    () => _confirmSpvReport(page, report, true),
                   ),
-                  _smallSpace,
-                  Text([report.id, ?report.time].join(' · '), style: _body(14)),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${report.reporter} · ${report.location}',
-                    style: _body(14, color: stoqInk, bold: true),
+                  _action(
+                    'Minta perbaikan',
+                    () => _confirmSpvReport(page, report, false),
+                    primary: false,
                   ),
-                ]),
-                _space,
-                const _SectionTitle('Hasil pencatatan'),
-                _smallSpace,
-                for (final (index, item) in report.items.indexed) ...[
-                  if (index > 0) _smallSpace,
-                  _reportItem(item),
-                ],
-                _space,
-                const _SectionTitle('Catatan kunjungan'),
-                _smallSpace,
-                _spvPanel([
-                  Text(
-                    report.note.isEmpty
-                        ? 'Tidak ada catatan${_info.demo ? ' dari Sales' : ''}.'
-                        : report.note,
-                    style: _body(14),
-                  ),
-                ]),
-                if (report.reason.isNotEmpty) ...[
-                  _smallSpace,
-                  Text('Alasan perbaikan: ${report.reason}', style: _body(14)),
-                ],
-                if (report.photos.isNotEmpty) ...[
-                  _space,
-                  const _SectionTitle('Lampiran foto'),
-                  _smallSpace,
-                  _spvPanel([_SalesAttachments(report.photos)]),
-                ],
-                if (report.photoPositions.isNotEmpty) ...[
-                  _space,
-                  const _SectionTitle('Lampiran foto'),
-                  _smallSpace,
-                  _ReportPhotos(() async => _operations.photosOf(report)),
-                ],
-              ],
-            );
-          },
-        ),
-      );
+                ])
+              : _action('Buka Audit Log', _openAuditLog, primary: false),
+          children: [
+            _spvPanel([
+              _salesPair(
+                'Laporan stok',
+                _Tag(report.status.label, report.status.colors),
+                strong: true,
+              ),
+              _smallSpace,
+              Text([report.id, ?report.time].join(' · '), style: _body(14)),
+              const SizedBox(height: 4),
+              Text(
+                '${report.reporter} · ${report.location}',
+                style: _body(14, color: stoqInk, bold: true),
+              ),
+            ]),
+            _space,
+            const _SectionTitle('Hasil pencatatan'),
+            _smallSpace,
+            for (final (index, item) in report.items.indexed) ...[
+              if (index > 0) _smallSpace,
+              _reportItem(item),
+            ],
+            _space,
+            const _SectionTitle('Catatan kunjungan'),
+            _smallSpace,
+            _spvPanel([
+              Text(
+                report.note.isEmpty
+                    ? 'Tidak ada catatan${_info.demo ? ' dari Sales' : ''}.'
+                    : report.note,
+                style: _body(14),
+              ),
+            ]),
+            if (report.reason.isNotEmpty) ...[
+              _smallSpace,
+              Text('Alasan perbaikan: ${report.reason}', style: _body(14)),
+            ],
+            if (report.photos.isNotEmpty) ...[
+              _space,
+              const _SectionTitle('Lampiran foto'),
+              _smallSpace,
+              _spvPanel([_SalesAttachments(report.photos)]),
+            ],
+            if (report.photoPositions.isNotEmpty) ...[
+              _space,
+              const _SectionTitle('Lampiran foto'),
+              _smallSpace,
+              _ReportPhotos(() async => _operations.photosOf(report)),
+            ],
+          ],
+        );
+      },
+    ),
+  );
 
   Widget _reportItem(ReportItem item) {
     final baseline = item.expected;
@@ -939,8 +923,9 @@ extension _SupervisorPages on _DashboardScreenState {
       () => _operations.decideReport(report, validate, reason),
     );
     if (saved != true || !mounted || !from.mounted) return;
-    Navigator.of(from).pushReplacement<void, void>(
-      MaterialPageRoute(
+    _replace(
+      _SlideRoute(
+        _Tab.team,
         builder: (_) => _spvResult(
           validate ? 'Laporan Tervalidasi' : 'Perbaikan Diminta',
           report.reference,
@@ -966,17 +951,16 @@ extension _SupervisorPages on _DashboardScreenState {
   }) => _spvPage(
     title,
     subtitle,
-    plan ? _Tab.ai : _Tab.team,
     action: plan
         ? _stackActions([
             _action('Buka Audit Log', _openAuditLog),
             _action(
               'Kembali ke AI Agent',
-              () => _goSpvTab(_Tab.ai),
+              () => _goTab(_Tab.ai),
               primary: false,
             ),
           ])
-        : _action('Kembali ke beranda', () => _goSpvTab(_Tab.home)),
+        : _action('Kembali ke beranda', () => _goTab(_Tab.home)),
     children: [
       _spvPanel([
         Align(
@@ -1000,8 +984,9 @@ extension _SupervisorPages on _DashboardScreenState {
     ],
   );
 
-  void _openAuditLog() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+  void _openAuditLog() => _open(
+    _SlideRoute(
+      _Tab.ai,
       builder: (page) {
         ModalRoute.isCurrentOf(page);
         final groups = [
@@ -1011,9 +996,8 @@ extension _SupervisorPages on _DashboardScreenState {
         return _spvPage(
           'Riwayat & Audit Log',
           'Jejak keputusan dan hasil eksekusi AI Agent.',
-          _Tab.ai,
           action: groups.isEmpty
-              ? _action('Buka AI Agent', () => _goSpvTab(_Tab.ai))
+              ? _action('Buka AI Agent', () => _goTab(_Tab.ai))
               : null,
           children: [
             if (groups.isEmpty)
@@ -1162,6 +1146,7 @@ Future<String?> _spvConfirm(
   final focus = FocusManager.instance.primaryFocus;
   final answer = await showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,

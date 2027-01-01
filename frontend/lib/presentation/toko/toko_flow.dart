@@ -104,7 +104,7 @@ extension _TokoPages on _DashboardScreenState {
         dark: true,
         radius: 22,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-        onTap: () => _select(_Tab.boxes),
+        onTap: () => _openTab(_Tab.boxes),
         child: Row(
           children: [
             const CircleAvatar(
@@ -172,7 +172,7 @@ extension _TokoPages on _DashboardScreenState {
         'Pengiriman ${order.shipmentId}',
         'stoq-boxes',
         detail: _linkedShipmentDetail(order),
-        onTap: () => _openLinkedShipment(context, order),
+        onTap: () => _openLinkedShipment(order),
       ),
       _smallSpace,
     ],
@@ -193,7 +193,7 @@ extension _TokoPages on _DashboardScreenState {
                     Color(0xFF13533B),
                   ))
                 : _Tag(status, colors),
-            onTap: () => _openDelivery(context, index),
+            onTap: () => _openDelivery(index),
           ),
         ),
   ];
@@ -241,7 +241,7 @@ extension _TokoPages on _DashboardScreenState {
         entry.summary,
         status: entry.status,
         pending: entry.pending,
-        onTap: () => _openTokoEntry(context, entry, _Tab.request),
+        onTap: () => _openTokoEntry(entry, _Tab.request),
       ),
   ];
 
@@ -329,23 +329,15 @@ extension _TokoPages on _DashboardScreenState {
               : entry.summary,
           status: _historyFilter == null ? null : entry.status,
           pending: entry.pending,
-          onTap: () => _openTokoEntry(context, entry, _Tab.history),
+          onTap: () => _openTokoEntry(entry, _Tab.history),
         ),
     ];
   }
 
-  void _goTokoTab(_Tab tab, {bool clearFilter = false}) {
-    final dashboard = ModalRoute.of(context);
-    Navigator.of(
-      context,
-    ).popUntil((route) => route == dashboard || route.isFirst);
-    if (clearFilter) _filterHistory(null);
-    _select(tab);
-  }
-
   void _openTracking() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    _open(
+      _SlideRoute(
+        _Tab.home,
         builder: (pageContext) {
           ModalRoute.isCurrentOf(pageContext);
           final TokoEntry? receipt = _tokoData.receipt;
@@ -354,23 +346,18 @@ extension _TokoPages on _DashboardScreenState {
             info: _info,
             title: 'Lacak Pengiriman',
             subtitle: 'Pantau permintaan dan pengiriman barang.',
-            active: _Tab.home,
-            onTab: _goTokoTab,
             action: _hasSeedShipments
                 ? _action(
                     receipt == null
                         ? 'Buka pengiriman #0248'
                         : 'Lihat penerimaan #0248',
-                    () => _openDelivery(pageContext, 0),
+                    () => _openDelivery(0),
                   )
                 : latest == null
-                ? _action(
-                    'Buka daftar permintaan',
-                    () => _goTokoTab(_Tab.request),
-                  )
+                ? _action('Buka daftar permintaan', () => _goTab(_Tab.request))
                 : _action(
                     '${latest.receipt == null ? 'Buka pengiriman' : 'Lihat penerimaan'} ${latest.shipmentId}',
-                    () => _openLinkedShipment(pageContext, latest),
+                    () => _openLinkedShipment(latest),
                   ),
             children: [
               if (_noShipments) _tokoEmptyShipments,
@@ -378,14 +365,14 @@ extension _TokoPages on _DashboardScreenState {
                 _TokoCard(
                   'Pengiriman ${order.shipmentId}',
                   _linkedShipmentDetail(order),
-                  onTap: () => _openLinkedShipment(pageContext, order),
+                  onTap: () => _openLinkedShipment(order),
                 ),
               if (_hasSeedShipments)
                 for (final (index, delivery) in _deliveries.indexed)
                   _TokoCard(
                     delivery.$1,
                     _deliveryDescription(index),
-                    onTap: () => _openDelivery(pageContext, index),
+                    onTap: () => _openDelivery(index),
                   ),
             ],
           );
@@ -403,20 +390,19 @@ extension _TokoPages on _DashboardScreenState {
   String _linkedShipmentDetail(TokoOrder order) =>
       '${order.entry.id} · ${order.receipt?.summary ?? (order.handedOver == null ? order.product : '${order.handedOver} unit diserahkan')} · ${order.entry.status}';
 
-  void _openLinkedShipment(BuildContext from, TokoOrder order) {
+  void _openLinkedShipment(TokoOrder order) {
     if (order.receipt case final receipt?) {
-      _openTokoEntry(from, receipt, _Tab.home);
+      _openTokoEntry(receipt, _Tab.home);
     } else if (order.receivable) {
-      _openTokoForm(TokoKind.receipt, from: from, order: order);
+      _openTokoForm(TokoKind.receipt, order: order);
     } else {
-      Navigator.of(from).push<void>(
-        MaterialPageRoute(
+      _open(
+        _SlideRoute(
+          _Tab.home,
           builder: (_) => _FieldPage(
             info: _info,
             title: 'Pengiriman ${order.shipmentId}',
             subtitle: _linkedShipmentDetail(order),
-            active: _Tab.home,
-            onTab: _goTokoTab,
             children: [
               _TokoCard(
                 order.entry.status,
@@ -442,24 +428,23 @@ extension _TokoPages on _DashboardScreenState {
     _ => '12 unit · Dalam perjalanan',
   };
 
-  void _openDelivery(BuildContext from, int index) {
+  void _openDelivery(int index) {
     if (index == 0) {
       final receipt = _tokoData.receipt;
       if (receipt == null) {
-        _openTokoForm(TokoKind.receipt, from: from);
+        _openTokoForm(TokoKind.receipt);
       } else {
-        _openTokoEntry(from, receipt, _Tab.home);
+        _openTokoEntry(receipt, _Tab.home);
       }
       return;
     }
-    Navigator.of(from).push<void>(
-      MaterialPageRoute(
+    _open(
+      _SlideRoute(
+        _Tab.home,
         builder: (_) => _FieldPage(
           info: _info,
           title: _deliveries[index].$1,
           subtitle: _deliveryDescription(index),
-          active: _Tab.home,
-          onTab: _goTokoTab,
           action:
               index == 1 && (_tokoData.returnable[(coffee, '#0241')] ?? 0) > 0
               ? _action(
@@ -480,35 +465,33 @@ extension _TokoPages on _DashboardScreenState {
     );
   }
 
-  void _openTokoEntry(BuildContext from, TokoEntry entry, _Tab active) =>
-      Navigator.of(from).push<void>(
-        MaterialPageRoute(
-          builder: (_) => _FieldPage(
-            info: _info,
-            title: entry.title,
-            subtitle: entry.summary,
-            active: active,
-            onTab: _goTokoTab,
-            children: [
-              _TokoCard(
-                entry.status,
-                entry.note.isEmpty ? entry.summary : entry.note,
-                pending: entry.pending,
-              ),
-            ],
+  void _openTokoEntry(TokoEntry entry, _Tab active) => _open(
+    _SlideRoute(
+      active,
+      builder: (_) => _FieldPage(
+        info: _info,
+        title: entry.title,
+        subtitle: entry.summary,
+        children: [
+          _TokoCard(
+            entry.status,
+            entry.note.isEmpty ? entry.summary : entry.note,
+            pending: entry.pending,
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   void _openTokoForm(
     TokoKind kind, {
-    BuildContext? from,
     String? initialProduct,
     String? initialShipment,
     TokoOrder? order,
   }) {
-    Navigator.of(from ?? context).push<void>(
-      MaterialPageRoute(
+    _open(
+      _SlideRoute(
+        kind.tab,
         builder: (pageContext) => _TokoForm(
           info: _info,
           kind: kind,
@@ -516,7 +499,6 @@ extension _TokoPages on _DashboardScreenState {
           initialProduct: initialProduct,
           initialShipment: initialShipment,
           order: order,
-          onTab: _goTokoTab,
           onSave: (input, counts) async {
             final (saved, entry) = await _perform(
               () => _operations.saveToko(
@@ -530,8 +512,8 @@ extension _TokoPages on _DashboardScreenState {
             if (entry == null) {
               Navigator.of(pageContext).pop();
             } else {
-              Navigator.of(pageContext).pushReplacement<void, void>(
-                MaterialPageRoute(builder: (_) => _tokoResult(entry)),
+              _replace(
+                _SlideRoute(_Tab.history, builder: (_) => _tokoResult(entry)),
               );
             }
             return true;
@@ -573,20 +555,18 @@ extension _TokoPages on _DashboardScreenState {
       subtitle: entry.kind == TokoKind.receipt
           ? 'Pengiriman ${entry.id}'
           : entry.summary,
-      active: _Tab.history,
-      onTab: _goTokoTab,
       back: false,
       action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _action(
-            'Lihat riwayat',
-            () => _goTokoTab(_Tab.history, clearFilter: true),
-          ),
+          _action('Lihat riwayat', () {
+            _filterHistory(null);
+            _goTab(_Tab.history);
+          }),
           _smallSpace,
           _action(
             'Kembali ke beranda',
-            () => _goTokoTab(_Tab.home),
+            () => _goTab(_Tab.home),
             primary: false,
           ),
         ],
@@ -628,7 +608,6 @@ class _TokoForm extends StatefulWidget {
     required this.info,
     required this.kind,
     required this.data,
-    required this.onTab,
     required this.onSave,
     this.initialProduct,
     this.initialShipment,
@@ -639,7 +618,6 @@ class _TokoForm extends StatefulWidget {
   final TokoView data;
   final String? initialProduct, initialShipment;
   final TokoOrder? order;
-  final ValueChanged<_Tab> onTab;
 
   /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
   final Future<bool> Function(TokoInput input, List<int> counts) onSave;
@@ -760,6 +738,7 @@ class _TokoFormState extends State<_TokoForm> {
       final receipt = _kind == TokoKind.receipt;
       final confirmed = await showModalBottomSheet<bool>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
@@ -842,8 +821,6 @@ class _TokoFormState extends State<_TokoForm> {
       info: widget.info,
       title: _kind.title,
       subtitle: _kind.subtitle,
-      active: _kind.tab,
-      onTab: widget.onTab,
       action: canEdit
           ? _action(
               _saving && !widget.info.demo ? 'Mengirim…' : _kind.action,

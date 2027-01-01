@@ -8,7 +8,6 @@ class _SalesStockReport extends StatefulWidget {
     required this.locations,
     required this.stockAt,
     required this.stock,
-    required this.onTab,
     required this.onSave,
     required this.onSaved,
     required this.takeFault,
@@ -22,7 +21,6 @@ class _SalesStockReport extends StatefulWidget {
   final List<String> locations;
   final FutureOr<Map<String, int?>> Function(String location) stockAt;
   final Map<(String, String), int> stock;
-  final ValueChanged<_Tab> onTab;
   final SupervisorReport? revision;
   final List<SupervisorReport> revisions;
   final ValueChanged<SupervisorReport> onRevise;
@@ -240,10 +238,6 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       info: widget.info,
       title: revision == null ? 'Laporan Stok' : 'Perbaiki Laporan Stok',
       subtitle: revision?.reference ?? 'Perbarui jumlah stok yang kamu bawa.',
-      active: _Tab.boxes,
-      onTab: (tab) {
-        if (tab != _Tab.boxes) widget.onTab(tab);
-      },
       action: _stackActions([
         if (_saveError case final message?) ...[
           Semantics(
@@ -518,13 +512,11 @@ class _SalesVisit extends StatefulWidget {
   const _SalesVisit({
     required this.info,
     required this.stores,
-    required this.onTab,
     required this.onSave,
   });
 
   final WorkspaceInfo info;
   final List<String> stores;
-  final ValueChanged<_Tab> onTab;
 
   /// Menjawab false bila gagal, supaya isian bisa dikirim ulang.
   final Future<bool> Function(
@@ -582,8 +574,6 @@ class _SalesVisitState extends State<_SalesVisit> {
     info: widget.info,
     title: 'Kunjungan Toko',
     subtitle: 'Catat hasil kunjungan ke toko mitra.',
-    active: _Tab.tasks,
-    onTab: widget.onTab,
     action: _action('Simpan kunjungan', _saving ? null : _submit),
     children: [
       Form(
