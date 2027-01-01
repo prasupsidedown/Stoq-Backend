@@ -38,9 +38,24 @@ def visible_assignments(user: User) -> Select[tuple[Assignment]]:
     return query.where(Assignment.sales_id.in_(colleagues))
 
 
+def _on(moment, day: date):
+    """Kalender WIB, bukan UTC."""
+    return func.date(func.timezone("Asia/Jakarta", moment)) == day
+
+
 def scheduled_on(day: date):
-    """Jadwal tugas menurut kalender WIB, bukan UTC."""
-    return func.date(func.timezone("Asia/Jakarta", Assignment.scheduled_start)) == day
+    return _on(Assignment.scheduled_start, day)
+
+
+def worked_on(day: date):
+    """Hari sales menuntaskan tugas; tugas yang belum tuntas memakai hari jadwalnya."""
+    ended = func.coalesce(
+        Assignment.arrived_at,
+        Assignment.completed_at,
+        Assignment.failed_at,
+        Assignment.scheduled_start,
+    )
+    return _on(ended, day)
 
 
 def today() -> date:

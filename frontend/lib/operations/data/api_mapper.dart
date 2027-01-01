@@ -678,9 +678,8 @@ class ApiSupervisorState implements SupervisorView {
   DistributionPlan latest(DistributionPlan plan) =>
       _plans[plan.serverId] ?? plan;
 
-  /// Server memeriksa stok lagi saat persetujuan dan menahan rencana yang usang.
   @override
-  bool isStale(DistributionPlan plan) => false;
+  bool isStale(DistributionPlan plan) => plan.blockers.isNotEmpty;
 
   static DistributionPlan _plan(Json row, String warehouse) {
     final code = row['code'] as String;
@@ -701,6 +700,7 @@ class ApiSupervisorState implements SupervisorView {
       date: fullDate(DateTime.parse(row['plan_date'] as String)),
       serverId: row['id'] as String,
       needsRevision: row['status'] == 'needs_revision',
+      blockers: [...?(row['blockers'] as List?)?.cast<String>()],
     );
     plan.status = switch (row['status']) {
       'pending_approval' => PlanStatus.pending,

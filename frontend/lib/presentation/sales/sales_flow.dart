@@ -143,49 +143,49 @@ extension _SalesPages on _DashboardScreenState {
       context,
     ).popUntil((route) => route == dashboard || route.isFirst);
     if (tab == _Tab.boxes) {
-      _openSalesStock();
+      _openSalesStock(null, true);
     } else {
       _select(tab);
     }
   }
 
-  void _openSalesStock([SupervisorReport? revision]) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (page) => _SalesStockReport(
-            info: _info,
-            locations: _salesData.stockLocations,
-            stockAt: _operations.stockAt,
-            takeFault: () => _demo?.takeReportFault() ?? DemoScenario.normal,
-            simulateSave: _demo?.simulateReportSave ?? false,
-            stock: _salesData.stock,
-            revision: revision,
-            revisions: _spv.reports
-                .where((report) => report.status == ReportStatus.returned)
-                .toList(),
-            onRevise: _openSalesStock,
-            onTab: _goSalesTab,
-            onSave: (location, product, units, note, photos) async {
-              final pending = _operations.submitStock(
-                location,
-                product,
-                units,
-                note,
-                photos,
-                revision: revision,
-              );
-              final entry = pending is Future<SalesActivity?>
-                  ? await pending
-                  : pending;
-              if (mounted) _updateDashboard(() {});
-              return entry;
-            },
-            onSaved: (entry) => Navigator.of(page).pushReplacement<void, void>(
-              MaterialPageRoute(builder: (_) => _salesResult(entry)),
-            ),
-          ),
-        ),
-      );
+  void _openSalesStock([SupervisorReport? revision, bool fromMenu = false]) {
+    Widget build(BuildContext page) => _SalesStockReport(
+      info: _info,
+      locations: _salesData.stockLocations,
+      stockAt: _operations.stockAt,
+      takeFault: () => _demo?.takeReportFault() ?? DemoScenario.normal,
+      simulateSave: _demo?.simulateReportSave ?? false,
+      stock: _salesData.stock,
+      revision: revision,
+      revisions: _spv.reports
+          .where((report) => report.status == ReportStatus.returned)
+          .toList(),
+      onRevise: _openSalesStock,
+      onTab: _goSalesTab,
+      onSave: (location, product, units, note, photos) async {
+        final pending = _operations.submitStock(
+          location,
+          product,
+          units,
+          note,
+          photos,
+          revision: revision,
+        );
+        final entry = pending is Future<SalesActivity?>
+            ? await pending
+            : pending;
+        if (mounted) _updateDashboard(() {});
+        return entry;
+      },
+      onSaved: (entry) => Navigator.of(page).pushReplacement<void, void>(
+        MaterialPageRoute(builder: (_) => _salesResult(entry)),
+      ),
+    );
+    Navigator.of(context).push<void>(
+      fromMenu ? _FadeRoute(build) : MaterialPageRoute(builder: build),
+    );
+  }
 
   Future<bool> _saveSales(
     BuildContext from,

@@ -122,15 +122,20 @@ def test_t06_stok_gudang_turun(client, auth, plan, send, patch, counts, execute)
     assert counts() == (2, 18, 2)
 
 
-def test_kebutuhan_toko_berubah_sebelum_approve(plan, send, counts, execute):
+def test_kebutuhan_toko_berubah_sebelum_approve(plan, send, counts, execute, proposals):
+    assert plan["blockers"] == []
     execute(
         "update store_inventory set recorded_qty = 1 where store_id = :s and product_id = :p",
         s=seed.stable_id("store", MELATI),
         p=KRP1,
     )
+    [current] = [p for p in proposals() if p["id"] == plan["id"]]
+    [blocker] = current["blockers"]
+    assert (current["status"], MELATI in blocker) == ("pending_approval", True)
     response = send(plan, "approve")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "PROPOSAL_OUTDATED"
+    assert response.json()["error"]["message"] == blocker
     assert counts() == (0, 0, 0)
 
 

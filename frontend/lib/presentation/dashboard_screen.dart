@@ -29,6 +29,21 @@ const _amber = (Color(0xFFFFEFCB), Color(0xFF714306));
 const _space = SizedBox(height: 16);
 const _smallSpace = SizedBox(height: 8);
 
+/// Perpindahan menu bawah memudar; membuka halaman baru tetap bergeser.
+const _navMotion = Duration(milliseconds: 180),
+    _tabFade = Duration(milliseconds: 200);
+
+class _FadeRoute<T> extends PageRouteBuilder<T> {
+  _FadeRoute(WidgetBuilder builder)
+    : super(
+        transitionDuration: _tabFade,
+        reverseTransitionDuration: _tabFade,
+        pageBuilder: (context, _, _) => builder(context),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      );
+}
+
 enum _Tab {
   home('Beranda', 'stoq-home'),
   request('Permintaan', 'stoq-request'),
@@ -61,6 +76,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = false;
   String? _loadError;
 
+  /// Memberi tahu halaman yang sedang terbuka di atas dashboard bahwa data berubah.
+  final _changes = ValueNotifier(0);
+
   /// Null saat memakai server.
   DemoWorkspace? get _demo => switch (_workspace) {
     final DemoWorkspace demo => demo,
@@ -82,8 +100,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
+  }
+
+  @override
   void dispose() {
     _lifecycle.dispose();
+    _changes.dispose();
     unawaited(_workspace.close());
     super.dispose();
   }
@@ -213,85 +238,108 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Column(
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
-                          key: PageStorageKey(_tab),
-                          padding: EdgeInsets.only(top: top, bottom: 12),
+                        child: AnimatedSwitcher(
+                          duration: _tabFade,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            key: ValueKey(_tab),
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text('STOQ', style: _heading(18)),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  key: PageStorageKey(_tab),
+                                  padding: EdgeInsets.only(
+                                    top: top,
+                                    bottom: 12,
                                   ),
-                                  Flexible(
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: _roleChip(role),
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'STOQ',
+                                              style: _heading(18),
+                                            ),
+                                          ),
+                                          Flexible(
+                                            child: Align(
+                                              alignment: Alignment.centerRight,
+                                              child: _roleChip(role),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      _space,
+                                      Semantics(
+                                        header: true,
+                                        child: Text(
+                                          home
+                                              ? title
+                                              : toko
+                                              ? _tokoTabTitle
+                                              : sales
+                                              ? _salesTabTitle
+                                              : _spvTitle,
+                                          style: _heading(24),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        home
+                                            ? subtitle
+                                            : toko
+                                            ? _tokoTabSubtitle
+                                            : sales
+                                            ? _salesTabSubtitle
+                                            : _spvSubtitle,
+                                        style: _body(14),
+                                      ),
+                                      _space,
+                                      if (!ready)
+                                        _loadCard()
+                                      else if (home)
+                                        ...switch (widget.role) {
+                                          DemoRole.toko => _toko(),
+                                          DemoRole.sales => _sales(),
+                                          DemoRole.supervisor => _supervisor(),
+                                        }
+                                      else if (read != null)
+                                        ..._handoffList(
+                                          toko: toko,
+                                          read: read,
+                                          content: toko
+                                              ? (disabled) => _tokoStock(
+                                                  disabled: disabled,
+                                                )
+                                              : (disabled) => _salesTasks(
+                                                  disabled: disabled,
+                                                ),
+                                        )
+                                      else
+                                        ..._tabContent(),
+                                      _smallSpace,
+                                      _sourceNote(),
+                                      if (inlineActions && footer != null) ...[
+                                        _space,
+                                        footer,
+                                      ],
+                                    ],
                                   ),
-                                ],
-                              ),
-                              _space,
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  home
-                                      ? title
-                                      : toko
-                                      ? _tokoTabTitle
-                                      : sales
-                                      ? _salesTabTitle
-                                      : _spvTitle,
-                                  style: _heading(24),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                home
-                                    ? subtitle
-                                    : toko
-                                    ? _tokoTabSubtitle
-                                    : sales
-                                    ? _salesTabSubtitle
-                                    : _spvSubtitle,
-                                style: _body(14),
-                              ),
-                              _space,
-                              if (!ready)
-                                _loadCard()
-                              else if (home)
-                                ...switch (widget.role) {
-                                  DemoRole.toko => _toko(),
-                                  DemoRole.sales => _sales(),
-                                  DemoRole.supervisor => _supervisor(),
-                                }
-                              else if (read != null)
-                                ..._handoffList(
-                                  toko: toko,
-                                  read: read,
-                                  content: toko
-                                      ? (disabled) =>
-                                            _tokoStock(disabled: disabled)
-                                      : (disabled) =>
-                                            _salesTasks(disabled: disabled),
-                                )
-                              else
-                                ..._tabContent(),
-                              _smallSpace,
-                              _sourceNote(),
-                              if (inlineActions && footer != null) ...[
+                              if (!inlineActions && footer != null) ...[
+                                SizedBox(width: double.infinity, child: footer),
                                 _space,
-                                footer,
                               ],
                             ],
                           ),
                         ),
                       ),
-                      if (!inlineActions && footer != null) ...[
-                        SizedBox(width: double.infinity, child: footer),
-                        _space,
-                      ],
                       _dashboardNav(tabs, _tab, sales ? _goSalesTab : _select),
                       const SizedBox(height: 16),
                     ],
@@ -458,38 +506,40 @@ Widget _dashboardNav(List<_Tab> tabs, _Tab active, ValueChanged<_Tab> select) =>
                   borderRadius: BorderRadius.circular(13),
                   focusColor: const Color(0x6696EB14),
                   onTap: () => select(tab),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: tab == active
-                                ? stoqLime
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
+                  child: TweenAnimationBuilder(
+                    tween: Tween(end: tab == active ? 1.0 : 0.0),
+                    duration: _navMotion,
+                    builder: (context, lit, _) => ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: stoqLime.withValues(alpha: lit),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            alignment: Alignment.center,
+                            child: StoqIcon(
+                              tab.icon,
+                              color: Color.lerp(_navInk, stoqInk, lit)!,
+                              size: 21,
+                            ),
                           ),
-                          alignment: Alignment.center,
-                          child: StoqIcon(
-                            tab.icon,
-                            color: tab == active ? stoqInk : _navInk,
-                            size: 21,
+                          const SizedBox(height: 2),
+                          Text(
+                            tab.label,
+                            textAlign: TextAlign.center,
+                            style: _body(
+                              12,
+                              color: Color.lerp(_navInk, Colors.white, lit)!,
+                              bold: tab == active,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          tab.label,
-                          textAlign: TextAlign.center,
-                          style: _body(
-                            12,
-                            color: tab == active ? Colors.white : _navInk,
-                            bold: tab == active,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

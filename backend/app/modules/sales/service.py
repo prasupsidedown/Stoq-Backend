@@ -11,9 +11,9 @@ from app.modules.assignments.service import (
     FINISHED_BY_SALES,
     WAITING_FOR_SALES,
     build_assignments,
-    scheduled_on,
     today,
     visible_assignments,
+    worked_on,
 )
 from app.modules.auth.schemas import RouteRef
 from app.modules.sales.schemas import (
@@ -60,8 +60,11 @@ def carried_stock(db: Session, user: User) -> CarriedStockOut:
 
 
 def tasks_today(db: Session, user: User) -> TaskProgress:
-    """Tugas gagal ikut total tetapi tidak dihitung selesai."""
-    tasks = visible_assignments(user).where(scheduled_on(today())).subquery()
+    """Tugas yang dituntaskan hari ini ikut dihitung walau jadwalnya hari lain.
+
+    Tugas gagal ikut total tetapi tidak dihitung selesai.
+    """
+    tasks = visible_assignments(user).where(worked_on(today())).subquery()
     total, done = db.execute(
         select(
             func.count(), func.count().filter(tasks.c.status.in_(FINISHED_BY_SALES))

@@ -140,3 +140,26 @@ def test_dashboard_sales(get, make_assignment, today_noon):
     body = get("/sales/me/dashboard", SALES)
     assert body["tasks_today"] == {"done": 1, "total": 2}
     assert body["next_assignment"]["id"] == str(following)
+
+
+def test_tugas_dihitung_pada_hari_dituntaskan(get, make_assignment, today_noon, execute):
+    early = make_assignment("arrived")  # jadwal besok, diserahkan hari ini
+    old = make_assignment("received")  # jadwal hari ini, diserahkan kemarin
+    make_assignment("assigned")
+    today_noon()
+    shift = "update assignments set {} where id = :id"
+    execute(
+        shift.format(
+            "arrived_at = now(), scheduled_start = scheduled_start + interval '1 day', "
+            "scheduled_end = scheduled_end + interval '1 day'"
+        ),
+        id=early,
+    )
+    execute(
+        shift.format("arrived_at = now() - interval '1 day', completed_at = now()"),
+        id=old,
+    )
+    expected = {"done": 1, "total": 2}
+    assert get("/sales/me/dashboard", SALES)["tasks_today"] == expected
+    assert get("/supervisor/sales")["tasks_today"] == expected
+    assert get("/supervisor/dashboard")["tasks_today"] == expected

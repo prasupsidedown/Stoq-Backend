@@ -54,6 +54,7 @@ class DistributionPlan {
     this.date = '',
     this.serverId,
     this.needsRevision = false,
+    this.blockers = const [],
   });
 
   final String id, route, date;
@@ -61,6 +62,9 @@ class DistributionPlan {
 
   /// Server menahan rencana ini sampai disusun ulang atau ditolak.
   final bool needsRevision;
+
+  /// Alasan dari server mengapa rencana yang menunggu tidak bisa disetujui lagi.
+  final List<String> blockers;
   final int revision;
   final List<SalesJob> jobs;
   PlanStatus status = PlanStatus.pending;

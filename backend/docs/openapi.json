@@ -5129,6 +5129,14 @@
             ],
             "title": "Failure Code"
           },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blockers",
+            "description": "Alasan rencana pending_approval tidak bisa disetujui dengan data saat ini. Kosong untuk status lain."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5154,6 +5162,7 @@
           "decision_note",
           "approved_at",
           "failure_code",
+          "blockers",
           "created_at",
           "updated_at"
         ],

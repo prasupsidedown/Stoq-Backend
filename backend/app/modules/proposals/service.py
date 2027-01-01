@@ -83,6 +83,11 @@ def build_proposals(db: Session, proposals: Sequence[Proposal]) -> list[Proposal
         ).all()
     )
 
+    # Persetujuan memeriksa ulang data; hasil yang sama ditampilkan sebelum supervisor memutuskan.
+    pending = [p for p in proposals if p.status == "pending_approval"]
+    state = load_state(db, pending[0].route.organization_id) if pending else None
+    blockers = {p.id: [m for _, m in find_blockers(state, tasks[p.id])] for p in pending}
+
     def task_out(task: ProposalTask) -> ProposalTaskOut:
         return ProposalTaskOut(
             id=task.id,
@@ -108,11 +113,15 @@ def build_proposals(db: Session, proposals: Sequence[Proposal]) -> list[Proposal
             assignment_id=assignments.get(task.id),
         )
 
-    fields = set(ProposalOut.model_fields) - {"tasks", "request_ids"}
+    fields = set(ProposalOut.model_fields) - {"tasks", "request_ids", "blockers"}
     return [
         ProposalOut.model_validate(
             {name: getattr(p, name) for name in fields}
-            | {"tasks": [task_out(t) for t in tasks[p.id]], "request_ids": requests[p.id]}
+            | {
+                "tasks": [task_out(t) for t in tasks[p.id]],
+                "request_ids": requests[p.id],
+                "blockers": blockers.get(p.id, []),
+            }
         )
         for p in proposals
     ]
@@ -164,24 +173,22 @@ def _require_open(proposal: Proposal) -> None:
         raise AppError(409, code, "Rencana ini sudah diputuskan.", {"status": proposal.status})
 
 
+def _draft(task: ProposalTask) -> TaskDraft:
+    return TaskDraft(
+        type=task.type,
+        sales_id=task.sales_id,
+        items={item.product_id: item.qty for item in task.items},
+        source_store_id=task.source_store_id,
+        destination_store_id=task.destination_store_id,
+        return_id=task.return_id,
+        scheduled_start=task.scheduled_start,
+        scheduled_end=task.scheduled_end,
+        reason=task.reason,
+    )
+
+
 def to_drafts(db: Session, proposal: Proposal) -> list[tuple[uuid.UUID, TaskDraft]]:
-    return [
-        (
-            task.id,
-            TaskDraft(
-                type=task.type,
-                sales_id=task.sales_id,
-                items={item.product_id: item.qty for item in task.items},
-                source_store_id=task.source_store_id,
-                destination_store_id=task.destination_store_id,
-                return_id=task.return_id,
-                scheduled_start=task.scheduled_start,
-                scheduled_end=task.scheduled_end,
-                reason=task.reason,
-            ),
-        )
-        for task in _tasks(db, [proposal])[proposal.id]
-    ]
+    return [(task.id, _draft(task)) for task in _tasks(db, [proposal])[proposal.id]]
 
 
 def find_problems(state: State, drafts: Sequence[TaskDraft]) -> list[Problem]:
@@ -222,6 +229,21 @@ def find_problems(state: State, drafts: Sequence[TaskDraft]) -> list[Problem]:
             name, store = state.products[product_id].name, state.stores[store_id].name
             out.append(("INSUFFICIENT_STOCK", f"{name}: butuh {qty}, tersedia di {store} {left}."))
     return out
+
+
+def find_blockers(state: State, tasks: Sequence[ProposalTask]) -> list[Problem]:
+    """Alasan rencana tersimpan tidak bisa disetujui, termasuk kebutuhan toko yang berubah."""
+    problems = find_problems(state, [_draft(task) for task in tasks])
+    for task in tasks:
+        for item in task.items:
+            need = state.needs.get((task.destination_store_id, item.product_id))
+            if need and need.desired_qty != item.evidence.get("need_qty"):
+                message = (
+                    f"Kebutuhan {item.product.name} di {task.destination_store.name} berubah "
+                    f"menjadi {need.desired_qty} unit."
+                )
+                problems.append(("PROPOSAL_OUTDATED", message))
+    return problems
 
 
 def _write_revision(
@@ -479,17 +501,7 @@ def approve_proposal(
         .with_for_update()
     )
     state = load_state(db, user.organization_id)
-    problems = find_problems(state, [draft for _, draft in to_drafts(db, proposal)])
-    for task in tasks:
-        for item in task.items:
-            need = state.needs.get((task.destination_store_id, item.product_id))
-            if need and need.desired_qty != item.evidence.get("need_qty"):
-                message = (
-                    f"Kebutuhan {item.product.name} di {task.destination_store.name} berubah "
-                    f"menjadi {need.desired_qty} unit."
-                )
-                problems.append(("PROPOSAL_OUTDATED", message))
-    if problems:
+    if problems := find_blockers(state, tasks):
         proposal.status = "needs_revision"
         proposal.failure_code = problems[0][0]
         proposal.updated_at = func.now()

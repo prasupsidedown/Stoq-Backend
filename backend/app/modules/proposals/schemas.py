@@ -70,6 +70,10 @@ class ProposalOut(Output):
     decision_note: str | None
     approved_at: datetime | None
     failure_code: str | None
+    blockers: list[str] = Field(
+        description="Alasan rencana pending_approval tidak bisa disetujui dengan data saat ini. "
+        "Kosong untuk status lain."
+    )
     created_at: datetime
     updated_at: datetime
 

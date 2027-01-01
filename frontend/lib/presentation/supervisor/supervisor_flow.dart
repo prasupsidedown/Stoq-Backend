@@ -442,64 +442,69 @@ extension _SupervisorPages on _DashboardScreenState {
 
   void _openPlan(DistributionPlan opened) => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (page) {
-        ModalRoute.isCurrentOf(page);
-        final plan = _spv.latest(opened);
-        return _spvPage(
-          'Pengajuan AI Agent',
-          'Rencana operasional untuk tim lapangan.',
-          _Tab.ai,
-          action: _decidable(plan)
-              ? _action('Tinjau keputusan', () => _openApproval(plan))
-              : _action('Buka Audit Log', _openAuditLog, primary: false),
-          children: [
-            _spvPanel([
-              _salesPair(
-                'Rencana ${plan.id}',
-                _Tag(plan.status.label, plan.status.colors),
-                strong: true,
-              ),
-              _smallSpace,
-              Text('${plan.route} · ${plan.date}', style: _body(14)),
-              if (plan.reason.isNotEmpty) ...[
-                _smallSpace,
-                Text('Alasan: ${plan.reason}', style: _body(14)),
-              ],
-            ]),
-            _space,
-            const _SectionTitle('Rincian kegiatan'),
-            _smallSpace,
-            for (final (index, job) in plan.jobs.indexed) ...[
+      builder: (page) => ListenableBuilder(
+        listenable: _changes,
+        builder: (_, _) {
+          final plan = _spv.latest(opened);
+          return _spvPage(
+            'Pengajuan AI Agent',
+            'Rencana operasional untuk tim lapangan.',
+            _Tab.ai,
+            action: _decidable(plan)
+                ? _action('Tinjau keputusan', () {
+                    unawaited(_refresh());
+                    _openApproval(plan);
+                  })
+                : _action('Buka Audit Log', _openAuditLog, primary: false),
+            children: [
               _spvPanel([
                 _salesPair(
-                  index == 0 && !job.pickupJob ? 'Distribusi' : job.title,
-                  _Tag('${job.units} unit', _mutedMint),
+                  'Rencana ${plan.id}',
+                  _Tag(plan.status.label, plan.status.colors),
                   strong: true,
                 ),
                 _smallSpace,
-                Text(
-                  '${job.origin} → ${job.pickupJob ? _info.warehouse : job.store}',
-                  style: _body(14),
-                ),
-                if (_demo == null)
-                  for (final item in job.items.entries)
-                    Text('${item.key}: ${item.value} unit', style: _body(14)),
-                if (job.order case final order?)
+                Text('${plan.route} · ${plan.date}', style: _body(14)),
+                if (plan.reason.isNotEmpty) ...[
+                  _smallSpace,
+                  Text('Alasan: ${plan.reason}', style: _body(14)),
+                ],
+              ]),
+              _space,
+              const _SectionTitle('Rincian kegiatan'),
+              _smallSpace,
+              for (final (index, job) in plan.jobs.indexed) ...[
+                _spvPanel([
+                  _salesPair(
+                    index == 0 && !job.pickupJob ? 'Distribusi' : job.title,
+                    _Tag('${job.units} unit', _mutedMint),
+                    strong: true,
+                  ),
+                  _smallSpace,
                   Text(
-                    '${order.entry.id} · ${order.product} · diajukan ${order.units} unit',
+                    '${job.origin} → ${job.pickupJob ? _info.warehouse : job.store}',
                     style: _body(14),
                   ),
-                const SizedBox(height: 4),
-                Text(
-                  '${job.sales} · ${job.time}',
-                  style: _body(14, color: stoqInk, bold: true),
-                ),
-              ]),
-              _smallSpace,
+                  if (_demo == null)
+                    for (final item in job.items.entries)
+                      Text('${item.key}: ${item.value} unit', style: _body(14)),
+                  if (job.order case final order?)
+                    Text(
+                      '${order.entry.id} · ${order.product} · diajukan ${order.units} unit',
+                      style: _body(14),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${job.sales} · ${job.time}',
+                    style: _body(14, color: stoqInk, bold: true),
+                  ),
+                ]),
+                _smallSpace,
+              ],
             ],
-          ],
-        );
-      },
+          );
+        },
+      ),
     ),
   );
 
@@ -507,109 +512,122 @@ extension _SupervisorPages on _DashboardScreenState {
     DistributionPlan opened,
   ) => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (page) {
-        ModalRoute.isCurrentOf(page);
-        final plan = _spv.latest(opened);
-        final pending = _decidable(plan);
-        final stale = pending && _spv.isStale(plan);
-        return _spvPage(
-          'Approval & Replanning',
-          'Tentukan tindak lanjut untuk rencana ${plan.id}.',
-          _Tab.ai,
-          action: pending
-              ? _stackActions([
-                  if (stale)
-                    _action(
-                      'Muat rencana terbaru',
-                      () => _spvRecalculate(replacing: plan),
-                      primary: false,
-                    ),
-                  if (!plan.needsRevision)
-                    _action(
-                      'Setujui rencana',
-                      stale || _spv.calculating
-                          ? null
-                          : () => _confirmSpvPlan(
-                              page,
-                              plan,
-                              PlanStatus.approved,
-                            ),
-                    ),
-                  if (!stale) ...[
-                    _action(
-                      'Minta AI susun ulang',
-                      () => _confirmSpvPlan(page, plan, PlanStatus.replanning),
-                      primary: false,
-                    ),
-                    _action(
-                      'Tolak rencana',
-                      () => _confirmSpvPlan(page, plan, PlanStatus.rejected),
-                      primary: false,
-                      foreground: Color(0xFF852421),
-                    ),
-                  ],
-                ])
-              : _action('Buka Audit Log', _openAuditLog, primary: false),
-          children: [
-            _spvPanel([
-              _salesPair(
-                plan.route,
-                _Tag(
-                  stale ? 'Perlu dicek' : plan.status.label,
-                  stale ? _spvWarm : plan.status.colors,
-                ),
-                strong: true,
-              ),
-              for (final job in plan.jobs) ...[
-                _space,
+      builder: (page) => ListenableBuilder(
+        listenable: _changes,
+        builder: (_, _) {
+          final plan = _spv.latest(opened);
+          final pending = _decidable(plan);
+          final stale = pending && _spv.isStale(plan);
+          // Di server, rencana lama harus disusun ulang atau ditolak dulu.
+          final reload = stale && _demo != null;
+          return _spvPage(
+            'Approval & Replanning',
+            'Tentukan tindak lanjut untuk rencana ${plan.id}.',
+            _Tab.ai,
+            action: pending
+                ? _stackActions([
+                    if (reload)
+                      _action(
+                        'Muat rencana terbaru',
+                        () => _spvRecalculate(replacing: plan),
+                        primary: false,
+                      ),
+                    if (!plan.needsRevision)
+                      _action(
+                        'Setujui rencana',
+                        stale || _spv.calculating
+                            ? null
+                            : () => _confirmSpvPlan(
+                                page,
+                                plan,
+                                PlanStatus.approved,
+                              ),
+                      ),
+                    if (!reload) ...[
+                      _action(
+                        'Minta AI susun ulang',
+                        () =>
+                            _confirmSpvPlan(page, plan, PlanStatus.replanning),
+                        primary: false,
+                      ),
+                      _action(
+                        'Tolak rencana',
+                        () => _confirmSpvPlan(page, plan, PlanStatus.rejected),
+                        primary: false,
+                        foreground: Color(0xFF852421),
+                      ),
+                    ],
+                  ])
+                : _action('Buka Audit Log', _openAuditLog, primary: false),
+            children: [
+              _spvPanel([
                 _salesPair(
-                  job.order == null
-                      ? switch (job.title) {
-                          'Realokasi Stok' => 'Realokasi ke ${job.store}',
-                          'Pengambilan Retur' => 'Retur dari ${job.store}',
-                          _ => 'Distribusi ke ${job.store}',
-                        }
-                      : '${job.title} · ${job.order!.entry.id}',
-                  _spvNumber('${job.units} unit'),
-                  labelFlex: 2,
+                  plan.route,
+                  _Tag(
+                    stale ? 'Perlu dicek' : plan.status.label,
+                    stale ? _spvWarm : plan.status.colors,
+                  ),
+                  strong: true,
                 ),
+                for (final job in plan.jobs) ...[
+                  _space,
+                  _salesPair(
+                    job.order == null
+                        ? switch (job.title) {
+                            'Realokasi Stok' => 'Realokasi ke ${job.store}',
+                            'Pengambilan Retur' => 'Retur dari ${job.store}',
+                            _ => 'Distribusi ke ${job.store}',
+                          }
+                        : '${job.title} · ${job.order!.entry.id}',
+                    _spvNumber('${job.units} unit'),
+                    labelFlex: 2,
+                  ),
+                ],
+              ]),
+              _space,
+              if (stale) ...[
+                _spvPanel([
+                  Text(
+                    reload
+                        ? 'Stok berubah sejak rencana dibuat'
+                        : 'Data berubah sejak rencana dibuat',
+                    style: _heading(18, color: _spvWarm.$2),
+                  ),
+                  _smallSpace,
+                  for (final blocker in plan.blockers) ...[
+                    Text(blocker, style: _body(14, color: stoqInk)),
+                    _smallSpace,
+                  ],
+                  Text(
+                    reload
+                        ? 'Muat rencana terbaru dan periksa kembali jumlah barang sebelum menyetujui.'
+                        : 'Minta AI menyusun ulang rencana ini sebelum menyetujuinya, atau tolak rencananya.',
+                    style: _body(14),
+                  ),
+                ]),
+                _space,
               ],
-            ]),
-            _space,
-            if (stale) ...[
+              const _SectionTitle('Dampak persetujuan'),
+              _smallSpace,
               _spvPanel([
                 Text(
-                  'Stok berubah sejak rencana dibuat',
-                  style: _heading(18, color: _spvWarm.$2),
-                ),
-                _smallSpace,
-                Text(
-                  'Muat rencana terbaru dan periksa kembali jumlah barang sebelum menyetujui.',
+                  plan.needsRevision
+                      ? 'Rencana ini harus disusun ulang sebelum bisa disetujui. Permintaan toko tetap terbuka bila rencana ditolak.'
+                      : '${plan.jobs.length} tugas diteruskan ke tim Sales${_info.demo ? ' demo' : ''} setelah persetujuan. Keputusan dicatat di Audit Log.',
                   style: _body(14),
                 ),
               ]),
               _space,
-            ],
-            const _SectionTitle('Dampak persetujuan'),
-            _smallSpace,
-            _spvPanel([
-              Text(
-                plan.needsRevision
-                    ? 'Rencana ini harus disusun ulang sebelum bisa disetujui. Permintaan toko tetap terbuka bila rencana ditolak.'
-                    : '${plan.jobs.length} tugas diteruskan ke tim Sales${_info.demo ? ' demo' : ''} setelah persetujuan. Keputusan dicatat di Audit Log.',
-                style: _body(14),
+              _action(
+                'Lihat alasan rekomendasi',
+                () => _openReasoning(plan),
+                primary: false,
+                border: const BorderSide(color: Color(0xFF68847A)),
               ),
-            ]),
-            _space,
-            _action(
-              'Lihat alasan rekomendasi',
-              () => _openReasoning(plan),
-              primary: false,
-              border: const BorderSide(color: Color(0xFF68847A)),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     ),
   );
 
